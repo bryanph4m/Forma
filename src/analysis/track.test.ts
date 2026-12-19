@@ -49,8 +49,10 @@ test("smoothing damps jitter but keeps a rep's depth", () => {
 
   // 2 s rep, 0.2 deep: the smoothed bottom should keep at least 90% of the depth
   const rep = Array.from({ length: 60 }, (_, i) => ({ x: 0, y: 0.5 - 0.1 * (1 - Math.cos((2 * Math.PI * i) / 30)) }));
-  const depth = 0.5 - Math.min(...smooth(rep, fps, DEFAULT_SMOOTHING).map((p) => p!.y));
-  expect(depth).toBeGreaterThan(0.18);
+  const ys = smooth(rep, fps, DEFAULT_SMOOTHING).map((p) => p!.y);
+  expect(0.5 - Math.min(...ys)).toBeGreaterThan(0.18);
+  // and doesn't lag: the smoothed bottom lands on the true bottom (frames 15 and 45)
+  expect(ys.indexOf(Math.min(...ys.slice(0, 30)))).toBe(15);
 });
 
 test("geometry", () => {

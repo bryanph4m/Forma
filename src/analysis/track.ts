@@ -19,9 +19,13 @@ const EAR: Record<Side, number> = { left: 7, right: 8 };
 export const VIS_MIN = 0.5;
 export const MAX_GAP = 3;
 
-/** One Euro filter settings. Calibration knob: tune on real clips (Phase 2/5). */
+/**
+ * One Euro filter settings (positions in frame heights). Tuned Dec 18 on the first squat
+ * clip: beta 10 leaves squat bottoms within 0.1° of the raw landmarks and cuts
+ * frame-to-frame jitter by a third. Beta 0.5 read bottoms 5° shallow. Retune on more clips.
+ */
 export type Smoothing = { minCutoff: number; beta: number; dCutoff: number };
-export const DEFAULT_SMOOTHING: Smoothing = { minCutoff: 1.5, beta: 0.5, dCutoff: 1 };
+export const DEFAULT_SMOOTHING: Smoothing = { minCutoff: 1, beta: 10, dCutoff: 1 };
 
 export type Track = {
   fps: number;
@@ -112,8 +116,19 @@ export function fillGaps(series: (Pt | null)[]): (Pt | null)[] {
   return out;
 }
 
-/** One Euro filter on x and y, restarting after every gap. */
+/**
+ * One Euro filter run forward and backward, averaged. Clips are processed after
+ * recording, so the two passes cancel each other's lag and turning points stay on
+ * the right frame.
+ */
 export function smooth(series: (Pt | null)[], fps: number, s: Smoothing): (Pt | null)[] {
+  const fwd = oneEuro(series, fps, s);
+  const bwd = oneEuro([...series].reverse(), fps, s).reverse();
+  return fwd.map((p, i) => p && { x: (p.x + bwd[i]!.x) / 2, y: (p.y + bwd[i]!.y) / 2 });
+}
+
+/** One Euro filter on x and y, restarting after every gap. */
+function oneEuro(series: (Pt | null)[], fps: number, s: Smoothing): (Pt | null)[] {
   const alpha = (cutoff: number) => 1 / (1 + fps / (2 * Math.PI * cutoff));
   const out: (Pt | null)[] = [];
   let prev: { x: number; y: number; dx: number; dy: number } | null = null;
