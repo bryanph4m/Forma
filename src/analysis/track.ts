@@ -1,0 +1,148 @@
+import type { PoseRun } from "../pose";
+
+// Pipeline steps 2, 4 and 5: pick a side, mirror so the lifter faces right, clean,
+// smooth, and express everything in frame heights. Lift-agnostic.
+
+export const JOINTS = ["shoulder", "elbow", "wrist", "hip", "knee", "ankle", "heel", "toe"] as const;
+export type Joint = (typeof JOINTS)[number];
+export type Side = "left" | "right";
+export type Pt = { x: number; y: number };
+
+// MediaPipe Pose landmark indices.
+export const INDEX: Record<Side, Record<Joint, number>> = {
+  left: { shoulder: 11, elbow: 13, wrist: 15, hip: 23, knee: 25, ankle: 27, heel: 29, toe: 31 },
+  right: { shoulder: 12, elbow: 14, wrist: 16, hip: 24, knee: 26, ankle: 28, heel: 30, toe: 32 },
+};
+const NOSE = 0;
+const EAR: Record<Side, number> = { left: 7, right: 8 };
+
+export const VIS_MIN = 0.5;
+export const MAX_GAP = 3;
+
+/** One Euro filter settings. Calibration knob: tune on real clips (Phase 2/5). */
+export type Smoothing = { minCutoff: number; beta: number; dCutoff: number };
+export const DEFAULT_SMOOTHING: Smoothing = { minCutoff: 1.5, beta: 0.5, dCutoff: 1 };
+
+export type Track = {
+  fps: number;
+  side: Side;
+  /** True when the clip had the lifter facing left and x was flipped. */
+  mirrored: boolean;
+  /** Per joint, per frame: frame heights, y up, lifter facing +x. null = not usable. */
+  pts: Record<Joint, (Pt | null)[]>;
+  /** Raw visibility passed before gap filling. Rep confidence is built from this. */
+  seen: Record<Joint, boolean[]>;
+  /** Medians over the clip, in frame heights. NaN when never seen. */
+  lengths: { shin: number; upperArm: number; torso: number };
+};
+
+type RunLike = Pick<PoseRun, "fps" | "width" | "height" | "frames">;
+
+const median = (xs: number[]) => {
+  if (!xs.length) return NaN;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
+  const aspect = run.width / run.height;
+  const raw = (f: number[] | null, i: number) =>
+    f && { x: f[i * 4] * aspect, y: 1 - f[i * 4 + 1], v: f[i * 4 + 3] };
+
+  // Step 2a: the side with higher average visibility (missing frames count as 0).
+  const meanVis = (side: Side) =>
+    run.frames.reduce((s, f) => s + JOINTS.reduce((t, j) => t + (raw(f, INDEX[side][j])?.v ?? 0), 0), 0);
+  const side: Side = meanVis("left") >= meanVis("right") ? "left" : "right";
+  const idx = INDEX[side];
+
+  // Step 2b: facing direction from toe vs heel, falling back to nose vs ear.
+  const facing = (a: number, b: number) =>
+    median(
+      run.frames.flatMap((f) => {
+        const p = raw(f, a), q = raw(f, b);
+        return p && q && p.v >= VIS_MIN && q.v >= VIS_MIN ? [p.x - q.x] : [];
+      }),
+    );
+  let dir = facing(idx.toe, idx.heel);
+  if (Number.isNaN(dir)) dir = facing(NOSE, EAR[side]);
+  // ponytail: with neither feet nor face visible we assume facing right; the camera check rejects those clips anyway.
+  const mirrored = dir < 0;
+
+  const pts = {} as Track["pts"];
+  const seen = {} as Track["seen"];
+  for (const j of JOINTS) {
+    const series = run.frames.map((f) => {
+      const p = raw(f, idx[j]);
+      return p && p.v >= VIS_MIN ? { x: mirrored ? aspect - p.x : p.x, y: p.y } : null;
+    });
+    seen[j] = series.map((p) => p !== null);
+    pts[j] = smooth(fillGaps(series), run.fps, smoothing);
+  }
+
+  const lengthOf = (a: Joint, b: Joint) =>
+    median(pts[a].flatMap((p, i) => (p && pts[b][i] ? [Math.hypot(p.x - pts[b][i]!.x, p.y - pts[b][i]!.y)] : [])));
+
+  return {
+    fps: run.fps,
+    side,
+    mirrored,
+    pts,
+    seen,
+    lengths: { shin: lengthOf("knee", "ankle"), upperArm: lengthOf("shoulder", "elbow"), torso: lengthOf("shoulder", "hip") },
+  };
+}
+
+/** Linear fill of interior gaps of MAX_GAP frames or fewer. */
+export function fillGaps(series: (Pt | null)[]): (Pt | null)[] {
+  const out = [...series];
+  let last = -1;
+  for (let i = 0; i < out.length; i++) {
+    if (!out[i]) continue;
+    const gap = i - last - 1;
+    if (last >= 0 && gap > 0 && gap <= MAX_GAP) {
+      const a = out[last]!, b = out[i]!;
+      for (let k = 1; k <= gap; k++) {
+        const t = k / (gap + 1);
+        out[last + k] = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      }
+    }
+    last = i;
+  }
+  return out;
+}
+
+/** One Euro filter on x and y, restarting after every gap. */
+export function smooth(series: (Pt | null)[], fps: number, s: Smoothing): (Pt | null)[] {
+  const alpha = (cutoff: number) => 1 / (1 + fps / (2 * Math.PI * cutoff));
+  const out: (Pt | null)[] = [];
+  let prev: { x: number; y: number; dx: number; dy: number } | null = null;
+  for (const p of series) {
+    if (!p) {
+      prev = null;
+      out.push(null);
+      continue;
+    }
+    if (!prev) prev = { x: p.x, y: p.y, dx: 0, dy: 0 };
+    else {
+      const ad = alpha(s.dCutoff);
+      const dx: number = prev.dx + ad * ((p.x - prev.x) * fps - prev.dx);
+      const dy: number = prev.dy + ad * ((p.y - prev.y) * fps - prev.dy);
+      prev = {
+        x: prev.x + alpha(s.minCutoff + s.beta * Math.abs(dx)) * (p.x - prev.x),
+        y: prev.y + alpha(s.minCutoff + s.beta * Math.abs(dy)) * (p.y - prev.y),
+        dx,
+        dy,
+      };
+    }
+    out.push({ x: prev.x, y: prev.y });
+  }
+  return out;
+}
+
+/** Pipeline step 7: share of frames in [from, to] where every needed joint passed visibility. */
+export function seenShare(track: Track, joints: readonly Joint[], from: number, to: number) {
+  let ok = 0;
+  for (let i = from; i <= to; i++) if (joints.every((j) => track.seen[j][i])) ok++;
+  return to >= from ? ok / (to - from + 1) : 0;
+}
