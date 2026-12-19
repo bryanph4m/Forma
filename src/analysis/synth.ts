@@ -25,6 +25,11 @@ export function synthRun(
   const frames = Array.from({ length: n }, (_, i) => {
     const f = new Array(33 * 4).fill(0);
     const p = { ...STAND, ...pose(i) };
+    // Untracked landmarks (face, hands) sit at the head, unseen.
+    for (let k = 0; k < 33; k++) {
+      f[k * 4] = (o.facingLeft ? aspect - p.shoulder.x : p.shoulder.x) / aspect;
+      f[k * 4 + 1] = 1 - (p.shoulder.y + 0.1);
+    }
     for (const j of JOINTS) {
       const x = (o.facingLeft ? aspect - p[j].x : p[j].x) / aspect;
       for (const [s, v] of [[side, o.vis?.(i, j) ?? 0.95], [other, o.otherSideVis ?? 0.3]] as const) {

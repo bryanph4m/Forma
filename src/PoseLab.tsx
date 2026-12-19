@@ -1,8 +1,24 @@
 import { DrawingUtils, PoseLandmarker } from "@mediapipe/tasks-vision";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { assess } from "./analysis/breakdown";
+import { cameraCheck } from "./analysis/camera";
 import { coverage, landmarkDiff } from "./analysis/compare";
+import { SQUAT_CANT_SEE, SQUAT_JOINTS, squatMetrics, SQUAT_RULES } from "./analysis/metrics/squat";
+import { countReps, type Lift } from "./analysis/segment";
+import { buildTrack } from "./analysis/track";
 import { message } from "./App";
 import { runPose, type Delegate, type Model, type PoseRun } from "./pose";
+
+/** Testing readout until the Phase 3 result screen: camera check, reps, and squat rep results. */
+function analyze(run: PoseRun, lift: Lift) {
+  const track = buildTrack(run);
+  const reps = countReps(track, lift);
+  const camera = cameraCheck(run, lift === "squat" ? SQUAT_JOINTS : undefined);
+  const squat = lift === "squat" ? assess(squatMetrics(track, reps), SQUAT_RULES) : null;
+  return { reps, camera, squat };
+}
+
+const fmt = (metric: string, v: number) => (metric === "depth" || metric === "torsoLean" ? `${v.toFixed(1)}°` : v.toFixed(2));
 
 // Phase 1 gate tool: run pose on a picked clip, time it, eyeball the skeleton,
 // compare GPU with CPU, and save the landmarks as a test fixture.
@@ -18,6 +34,7 @@ export function PoseLab() {
   // CPU: 2.2× faster than GPU on iPhone 12 and the reference the spec falls back to (see CLAUDE.md, Gate 1).
   const [delegate, setDelegate] = useState<Delegate>("CPU");
   const [fps, setFps] = useState(15);
+  const [lift, setLift] = useState<Lift>("squat");
   const [progress, setProgress] = useState<{ done: number; total: number; started: number }>();
   const [run, setRun] = useState<PoseRun>();
   const [diff, setDiff] = useState<ReturnType<typeof landmarkDiff> | "none">();
@@ -86,6 +103,7 @@ export function PoseLab() {
     : undefined;
   const clipS = run ? run.frames.length / run.fps : 0;
   const cov = run && coverage(run.frames);
+  const result = useMemo(() => (run ? analyze(run, lift) : undefined), [run, lift]);
 
   return (
     <section className="card">
@@ -102,6 +120,9 @@ export function PoseLab() {
         </select></label>
         <label>FPS <select value={fps} disabled={busy} onChange={(e) => setFps(+e.target.value)}>
           <option value={15}>15</option><option value={30}>30</option>
+        </select></label>
+        <label>Lift <select value={lift} onChange={(e) => setLift(e.target.value as Lift)}>
+          <option value="squat">squat</option><option value="bench">bench</option><option value="deadlift">deadlift</option>
         </select></label>
       </div>
 
@@ -148,6 +169,35 @@ export function PoseLab() {
           <dd>{pct(cov.detected)} of {run.frames.length} frames · longest gap {cov.longestGap} frames</dd>
           <dt>Settings</dt>
           <dd>{run.model}, {run.delegate}, {run.fps} fps, {run.width}×{run.height}</dd>
+          {result && (
+            <>
+              <dt>Camera</dt>
+              <dd>
+                {result.camera.ok ? "Setup looks good ✅" : result.camera.problems.map((p) => <div key={p.code}>❌ {p.message}</div>)}
+                {run.people !== undefined && <div className="muted">People in frame: {run.people}</div>}
+              </dd>
+              <dt>Reps</dt>
+              <dd>
+                {result.reps.length} found
+                {result.reps.length > 0 && <> · concentric {result.reps.map((r) => r.concentricS.toFixed(2)).join(", ")} s</>}
+              </dd>
+              {result.squat && (
+                <>
+                  <dt>Squat</dt>
+                  <dd>
+                    {result.squat.reps.map((r, i) => (
+                      <div key={i}>
+                        Rep {i + 1}: {r.status === "pass" ? "✅ pass" : r.status === "fail" ? "❌" : "❔ can't assess"}
+                        {r.findings.map((f) => ` ${f.metric} ${fmt(f.metric, f.value)} (${f.reason === "limit" ? "limit" : "vs rep " + (f.baselineRep! + 1)} ${fmt(f.metric, f.bound)})`).join(";")}
+                        {i === result.squat!.breakdownRep && " ← breakdown"}
+                      </div>
+                    ))}
+                    <div className="muted">{SQUAT_CANT_SEE}</div>
+                  </dd>
+                </>
+              )}
+            </>
+          )}
           {diff && (
             <>
               <dt>GPU vs CPU</dt>

@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { PoseRun } from "../pose";
 import { assess } from "./breakdown";
+import { cameraCheck } from "./camera";
 import { elevation } from "./geometry";
-import { squatMetrics, SQUAT_RULES } from "./metrics/squat";
+import { SQUAT_JOINTS, squatMetrics, SQUAT_RULES } from "./metrics/squat";
 import { countReps, type Lift } from "./segment";
 import { buildTrack, INDEX } from "./track";
 
@@ -30,6 +31,12 @@ test("IMG_8490: above parallel on every rep, but feet cut off so no rep can be a
     for (const r of inputs) expect(r.values.depth!).toBeGreaterThan(0);
     expect(assess(inputs, SQUAT_RULES).reps.every((r) => r.status === "cant_assess")).toBe(true);
   }
+});
+
+test("IMG_8490 camera check: side view is fine, feet are cut off", () => {
+  const r = cameraCheck(load("squat/IMG_8490.lite.CPU.15fps.json"), SQUAT_JOINTS);
+  expect(r.problems.map((p) => p.code)).toEqual(["not_visible"]);
+  expect(r.problems[0].message).toMatch(/feet/);
 });
 
 test("smoothing keeps squat bottoms within 1° of the raw landmarks", () => {

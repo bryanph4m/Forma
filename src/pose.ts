@@ -1,4 +1,5 @@
 import { FilesetResolver, PoseLandmarker } from "@mediapipe/tasks-vision";
+import { CHECK_S, MIN_SIZE, poseSize } from "./analysis/camera";
 
 export type Model = "lite" | "full";
 export type Delegate = "GPU" | "CPU";
@@ -16,14 +17,16 @@ export type PoseRun = {
   delegate: Delegate;
   ms: number;
   frames: (number[] | null)[];
+  /** Most people at least MIN_SIZE tall seen in the first 2 s (camera check). Missing in older fixtures. */
+  people?: number;
 };
 
 let fileset: ReturnType<typeof FilesetResolver.forVisionTasks> | undefined;
 const landmarkers = new Map<string, Promise<PoseLandmarker>>();
 let lastTs = 0; // VIDEO mode needs strictly increasing timestamps, across clips too
 
-function landmarker(model: Model, delegate: Delegate) {
-  const key = model + delegate;
+function landmarker(model: Model, delegate: Delegate, mode: "VIDEO" | "IMAGE" = "VIDEO", numPoses = 1) {
+  const key = [model, delegate, mode, numPoses].join();
   if (!landmarkers.has(key)) {
     fileset ??= FilesetResolver.forVisionTasks("/mediapipe/wasm");
     landmarkers.set(
@@ -31,8 +34,8 @@ function landmarker(model: Model, delegate: Delegate) {
       fileset.then((fs) =>
         PoseLandmarker.createFromOptions(fs, {
           baseOptions: { modelAssetPath: `/models/pose_landmarker_${model}.task`, delegate },
-          runningMode: "VIDEO",
-          numPoses: 1,
+          runningMode: mode,
+          numPoses,
         }),
       ),
     );
@@ -71,10 +74,21 @@ export async function runPose(
   canvas.width = Math.round(video.videoWidth * scale);
   canvas.height = Math.round(video.videoHeight * scale);
   const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const aspect = canvas.width / canvas.height;
+
+  // Camera check: count lifter-sized people on a few frames of the first 2 s (the main pass tracks only one).
+  const multi = await landmarker(opts.model, opts.delegate, "IMAGE", 2);
+  const started = performance.now(); // after model loading, but counting the camera-check frames
+  let people = 0;
+  for (let t = 0; t < Math.min(CHECK_S, video.duration); t += CHECK_S / 4) {
+    await seek(video, t);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const found = multi.detect(canvas).landmarks.filter((lm) => poseSize(lm, aspect) >= MIN_SIZE).length;
+    people = Math.max(people, found);
+  }
 
   const total = Math.floor(video.duration * opts.fps);
   const frames: PoseRun["frames"] = [];
-  const started = performance.now();
   for (let i = 0; i < total; i++) {
     await seek(video, i / opts.fps);
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -84,5 +98,5 @@ export async function runPose(
     onProgress(i + 1, total);
   }
   await seek(video, 0);
-  return { ...opts, width: canvas.width, height: canvas.height, ms: Math.round(performance.now() - started), frames };
+  return { ...opts, width: canvas.width, height: canvas.height, ms: Math.round(performance.now() - started), frames, people };
 }
