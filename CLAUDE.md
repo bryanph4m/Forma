@@ -1,0 +1,367 @@
+# Forma: Hevy Labs form analysis app, build plan
+
+Dec 18, 2026 · @Bryan
+
+## Decisions made after the plan (Dec 18)
+
+These settle points the plan left open. They override the plan where they differ.
+
+- **OAuth return: pending-login handoff.** The app makes a random `state` and session token, keeps the token in localStorage, and sends `state` plus SHA-256(token) to `auth.start`. `/oauth/callback` checks the state (single use, 10 minutes), exchanges the code, stores encrypted tokens and binds a session to the hash. The app's live `auth.me` query then sees it. This works when iOS opens the Hevy redirect in Safari, whose storage is separate from the Home Screen app's. Known limit: someone who gets a victim to approve their authorize link gets that session. Add a confirm code on both screens if needed.
+- **Users are keyed by Hevy's `user_id`** from the token response. That response also returns `username` and `profile_pic` with any scopes, so `read-profile` stays off.
+- **Hosting: Vercel.** Repo: github.com/bryanph4m/Forma (public).
+- **Convex env vars are declared** in `convex/convex.config.ts` and read via `env` from `_generated/server`. The Hevy ones are optional until the OAuth app exists; `APP_URL` is linked from the callback page.
+- **Pose assets are self-hosted.** The postinstall copies `vision_wasm_internal.{js,wasm}` to `public/mediapipe/wasm/`. The lite and full models live in `public/models/`. The service worker caches both on first use.
+- **Placeholder logo** in `public/icon.svg` (barbell over an F). Not final.
+
+### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)
+
+- Authorize: `https://hevy.com/oauth/authorize?client_id=…&redirect_uri=…&state=…`. No scope parameter: scopes are fixed on the OAuth app. `redirect_uri` must match one of the app's redirect URIs. On decline, the redirect carries `error=access_denied`.
+- Code: single use, expires after 10 minutes.
+- Token: `POST https://hevy.com/api/token`, form-encoded. Exchange: `grant_type=authorization_code, code, client_id, client_secret`. Refresh: `grant_type=refresh_token, refresh_token, client_id, client_secret`. The response has `access_token, token_type, expires_in (3600), refresh_token`; the exchange also returns `user_id, username, profile_pic`. Each refresh token works once.
+- API: `https://api.hevyapp.com`, header `Authorization: Bearer <access_token>`.
+- Webhook: POST JSON `{type: "workout.created", workoutId, userId}`. The `Hevy-Signature` header is `sha256=` + hex HMAC-SHA256 of the raw body, keyed with the client secret. Answer 200 within 5 s; anything else is retried 3 times (1, 5, 15 min), then the URL is removed. Redirects aren't followed.
+
+### Commands
+
+- `npx convex dev`: push backend (dev deployment `wooden-alligator-596`)
+- `npm run dev` / `npm run build` / `npm test` / `npm run typecheck`
+- Windows note: use PowerShell for npm/npx. The Git Bash npm shim on this machine is broken.
+
+---
+
+## Summary and decisions
+
+Build a free web app that people add to their iPhone Home Screen. It analyzes barbell squat, flat bench and deadlift videos on the phone itself, links each set to Hevy, and enters Hevy Labs under Best Insight. Target submission is Jan 15, 2027, one day before the Jan 16, 23:59 PST close.
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Category | Best Insight | Judged on sound reasoning and honesty about what the data shows, which fits a phone-camera tool with stated limits |
+| Where it lives | Separate companion app, not inside Hevy | Hevy offers outside developers no way to add features to its app |
+| Platform | Web app installed to the Home Screen (PWA) | No Mac for Swift; any iPhone install needs Apple's $99/year program; budget is $0 |
+| Lifts in v1 | Squat (Barbell), Bench Press (Barbell), Deadlift (Barbell) | Your scope |
+| Camera | One fixed side view per lift; left or right side both accepted | Your call; side view covers depth, torso angle, bar path and lockout |
+| Ideal form | Joint-angle limits drafted to match Hevy's mannequin; you verify each against the animation in Hevy | The API returns only a still thumbnail per exercise, and the animation belongs to Hevy |
+| Hevy use | Link the set (weight, reps, RPE), trends from exercise history, write-back after approval | Your call (a, b and c) |
+| Feedback | Replay with skeleton overlay that opens on the first breakdown rep | Your call |
+| Coaching text | Rule-based cue library, no LLM in v1 | Free; no AI provider ever receives Hevy data |
+| Video storage | Kept on the phone in the app's own storage, with export to Files | Free, and the video never leaves the device |
+| Budget | $0: pose model runs on the phone, Convex free tier, free static hosting | Your call; LLM and paid backend come later |
+
+Inputs confirmed Dec 18:
+
+- 20 hours per week, about 80 hours to the Jan 15 submission. The schedule budgets 78.
+- iPhone 12 as the test device. It is likely the slowest phone the app will meet, so passing on it covers most judges.
+- Hevy Pro is active, so the OAuth app can be created now.
+
+## Setup decisions for Claude Code
+
+The app is called Forma. Everything below is fixed before the first line of code.
+
+| Setting | Value |
+|---|---|
+| App name | Forma. Presented as an independent companion for Hevy users. Never use the Hevy logo or wording that suggests Hevy built, runs or endorses it |
+| OAuth scopes, fixed when the app is created | read-workout, read-exercise, modify-exercise, modify-routine. Not read-profile, not modify-workout |
+| Units | kg/lb switch in Settings, default kg, saved per user in Convex and cached on the device. Hevy returns weight_kg; store and compute everything in kg and convert only for display (1 kg = 2.20462 lb), shown to 1 decimal place. Text in pinned notes uses the user's chosen unit; routine set weights sent to Hevy are always kg |
+| Hosting | Vercel (chosen Dec 18) |
+| Backend | Convex project forma. HTTP actions at /oauth/callback and, only if the link prompt ships, /hevy/webhook |
+| Secrets | HEVY_CLIENT_ID, HEVY_CLIENT_SECRET, TOKEN_ENCRYPTION_KEY in Convex environment variables only. Never in client code, the repo or logs |
+| Repo | forma; .env in .gitignore before the first commit; this plan saved as CLAUDE.md |
+| App stack | Vite, React, TypeScript, vite-plugin-pwa, @mediapipe/tasks-vision, Vitest |
+
+### Day 1 order
+
+1. Create the Convex project and deploy a stub /oauth/callback HTTP action. Copy its URL.
+2. In the developer portal, create the OAuth app "Forma" with the four scopes and that URL as the redirect URI. Accept the developer terms.
+3. Put the client ID and secret into Convex environment variables. Generate the token encryption key.
+4. Scaffold the repo with the app stack above and commit CLAUDE.md.
+5. Build the OAuth flow: authorize URL with a random state that is checked on return, code exchange on the server, encrypted token storage, and one refresh at a time per user, saving the new refresh token before using the new access token.
+6. Film one side-view bench set for the week 1 check.
+7. Ask in the Labs Discord how many judges will connect and whether apps get reviewed past 10 accounts.
+
+### Rules for Claude Code
+
+- Weights are kg everywhere except the screen.
+- Never call PUT /v1/workouts/{workoutId}.
+- Every write to Hevy goes through the approval card.
+- No Hevy calls from the browser; all go through Convex actions limited to the endpoints in this plan.
+- One phase per session. A phase is done when its tests pass on fixtures and its gate is met.
+
+## Hard constraints
+
+A free web app still needs a small server, because Hevy's OAuth secret can't live in the browser. Every other constraint below shapes a specific part of the build.
+
+| Constraint | Source | Effect on the build |
+|---|---|---|
+| Project must use an OAuth app from the Hevy Developer Portal and the Hevy API | Labs rules | Hevy integration is required, not optional |
+| One main category per entry | Labs rules | Insight only |
+| Judges test with their own Hevy accounts; up to 10 accounts can connect before Hevy reviews the app | Labs rules | Ship sample videos so judges without a squat clip can still test |
+| Submissions close Jan 16, 2027, 23:59 PST; features added later are not judged | Labs rules | Feature freeze Jan 13 |
+| Code-for-token exchange and every refresh need the client secret, sent from a server | Hevy authentication | Convex backend holds tokens and calls Hevy |
+| Access token lasts 1 hour; each refresh token works once | Hevy authentication | One refresh at a time per user, saved before use |
+| Request only the permissions the features need | Developer terms, clause 7 | Skip modify-workout unless image upload ships |
+| No combining data across users for statistics or benchmarking; no AI training on Hevy data | Developer terms, clause 6 | Trends compare a user only to their own past sets; no population norms |
+| Delete Hevy data when the user disconnects | Developer terms, clause 9 | Disconnect button wipes that user's backend rows |
+| Hevy's name allowed only to describe an independent companion; no Hevy logo in the app logo | Developer terms, clause 11 | Name it "X for Hevy" style at most, own logo |
+| 1,000 requests per 5 minutes per IP; 100 image uploads per 24 hours per account; 40 new routines per 5 minutes per account | Rate limits | All users share the server's IP limit; fine for 10 accounts |
+| Safari deletes script-written storage after 7 days of use without visiting the site; Home Screen web apps are exempt | web.dev storage guide | Onboarding must get users to Add to Home Screen before saving videos |
+| Exercise templates expose a thumbnail URL, no animation | Hevy API reference | Show the thumbnail beside the analysis; encode the ideal as angle rules |
+
+## System architecture
+
+All computer vision runs in Safari on the phone. Convex exists only to hold the Hevy secret and tokens, call Hevy, and store per-rep results. A free static host serves the app files. Hevy's workout.created webhook, if used, also lands in Convex.
+
+| Layer | Stack |
+|---|---|
+| App | React, TypeScript, Vite, vite-plugin-pwa for install and offline shell |
+| Pose | @mediapipe/tasks-vision Pose Landmarker, lite model first, full model if the phone keeps up |
+| Analysis | Plain TypeScript modules: segment.ts, metrics/<lift>.ts, ideal.ts, breakdown.ts, cues.ts |
+| Backend | Convex: HTTP actions for the OAuth callback and webhook, actions for Hevy calls, tables for users, analyses, reps and writes |
+| Tests | Vitest on landmark fixtures; one Playwright smoke test of the upload flow |
+
+## Hevy API integration
+
+Request four scopes: read-workout, read-exercise, modify-exercise and modify-routine. Add modify-workout only if keyframe image upload ships, since it also allows editing workouts.
+
+| Feature | Endpoint | Scope | Notes |
+|---|---|---|---|
+| Find the three lifts | GET /v1/exercise_templates | read-exercise | Match titles Squat (Barbell), Bench Press (Barbell), Deadlift (Barbell); cache the IDs and thumbnail_url. Confirm exact titles on first run |
+| (a) Link a video to a logged set | GET /v1/workouts, GET /v1/workouts/{workoutId} | read-workout | User picks workout, then exercise, then set. Store weight_kg, reps, rpe, set type. Allow "not logged yet" and link later |
+| (a) Prompt to link after logging | App webhook workout.created | read-workout | Convex HTTP action checks the HMAC signature and answers 200 within 5 s. Optional |
+| (b) Trends | GET /v1/exercise_history/{exerciseTemplateId} | read-workout | Per-set weight, reps, RPE over time, joined with this user's stored rep metrics |
+| (c) Pin a form cue | POST /v1/pinned_notes; PUT and DELETE /v1/pinned_notes/{noteId} | modify-exercise | Shows on that exercise in Hevy every session. Undo from the app via DELETE |
+| (c) Corrective routine | POST /v1/routines | modify-routine | The API has no delete route for routines, so undo happens in Hevy |
+| (c) Keyframe image (stretch) | POST /v1/workouts/{workoutId}/images | modify-workout | Max 3 images and videos per workout; no delete route |
+
+Never call PUT /v1/workouts/{workoutId}. It takes the whole workout body, so a stale or partial body could overwrite the user's log. Pinned notes and routines cover write-back without that risk.
+
+Every write goes through the same approval card:
+
+1. Show the exact text or exercise list that will be written, and where it appears in Hevy.
+2. Say whether it can be undone from this app (pinned note: yes; routine and image: no, only in Hevy).
+3. Write only after the user taps "Add to Hevy".
+4. Log the write in the app with its Hevy ID, and an undo button where the API allows one.
+
+The insight from (a) and (b): for each lift, plot the first breakdown rep against load as a share of the user's estimated 1RM, plus logged RPE. Estimate 1RM from exercise history with Epley: e1RM = weight × (1 + reps / 30). Show no load pattern until the user has at least 5 analyzed sets of that lift, and always show the sample count.
+
+Compare detected reps with logged reps on every linked set. A mismatch is shown as a tracking problem, not hidden.
+
+All Hevy calls go through Convex actions limited to the endpoints above. That keeps the client secret server-side and avoids running a general-purpose proxy, which the terms prohibit.
+
+## CV pipeline and per-lift rules
+
+MediaPipe Pose Landmarker runs in Safari on the phone. A TypeScript engine turns its 33 landmarks into per-rep metrics and flags the first rep that breaks a rule.
+
+1. Camera check on the first 2 s. Require one person, ankles and wrists visible (visibility ≥ 0.6), and the lifter at least 40% of frame height. Confirm a side view: shoulder width in the image under 35% of shoulder-to-hip length. Otherwise reject with a specific fix, such as "move the camera back".
+2. Side and mirroring. Use the side with higher average landmark visibility. Mirror x so the lifter always faces right. This is what lets either side work.
+3. Pose extraction. Use detectForVideo in VIDEO mode with increasing timestamps. Seek frame by frame instead of playing live, so no frames drop. Sample at 15 fps by default, 30 fps as an option. Try the GPU delegate, compare it with CPU on test clips, and fall back to CPU if they disagree.
+4. Cleaning. Drop points below 0.5 visibility, interpolate gaps of 3 frames or fewer, then smooth with a One Euro filter.
+5. Scale. Multiply x by width / height to fix aspect ratio. Divide distances by the lifter's median shin, upper-arm or torso length, so no camera calibration is needed.
+6. Rep segmentation. Track hip height (squat, deadlift) or wrist height (bench). Count a turning point only with prominence ≥ 0.25 shin lengths and a rep lasting ≥ 0.6 s.
+7. Per-rep metrics from the tables below. Each rep gets a confidence: the share of its frames where the needed landmarks passed visibility.
+8. Breakdown. A rep fails if a metric crosses its limit, or drifts past its tolerance compared with rep 1. The first failing rep with confidence ≥ 0.8 is the breakdown rep. Reps under 0.8 show as "can't assess", never as a pass.
+9. Cue lookup. Each fault maps to one cue, one accessory exercise and one tip for filming the next set.
+
+Every limit below is a draft starting value. Check it against the mannequin in Hevy, then tune it on test clips.
+
+### Squat (Barbell): side view, camera at hip height, 3 to 4 m away
+
+| Metric | How it's measured | Draft limit | Drift vs rep 1 |
+|---|---|---|---|
+| Depth | Thigh angle at the bottom (hip-to-knee line vs horizontal) | ≤ 0°: hip joint level with or below the knee | None, absolute |
+| Torso lean | Shoulder-hip line vs vertical at the bottom | Mannequin value ± 10° | +8° |
+| Hips lead out of the hole | Hip rise ÷ shoulder rise over the first 30% of the ascent | ≤ 1.3 | +0.3 |
+| Bar over midfoot | Wrist x minus midfoot x, ÷ shin length | ≤ 0.15 | +0.1 |
+| Heel lift (experimental, off by default) | Heel rise ÷ shin length | ≤ 0.05 | None |
+
+The side view can't see knee cave, hip shift or lower-back rounding. The app says so on every squat result.
+
+### Bench Press (Barbell): side view, camera at bench height, level with the shoulder
+
+| Metric | How it's measured | Draft limit | Drift vs rep 1 |
+|---|---|---|---|
+| Touch point | Wrist x at the bottom vs shoulder x, ÷ upper-arm length | Mannequin value ± 0.15 | +0.1 |
+| Bar path at lockout | Wrist x at the top vs shoulder x, ÷ upper-arm length | ≤ 0.15, wrist roughly over the shoulder | +0.1 |
+| Lockout | Elbow angle at the top | ≥ 165° | −10° |
+| Hips leave the bench | Hip rise during the press ÷ torso length | ≤ 0.05 | None |
+
+The side view can't see elbow flare, an uneven press or shoulder-blade position. Pose models are weaker on people lying down, so bench gets tested first.
+
+### Deadlift (Barbell): side view, camera at hip height
+
+| Metric | How it's measured | Draft limit | Drift vs rep 1 |
+|---|---|---|---|
+| Setup | Shoulder x minus wrist x at liftoff, ÷ upper-arm length | ≥ 0: shoulders over or ahead of the bar | None |
+| Hips shoot up | Torso angle change from liftoff until the wrist passes knee height | Mannequin value + 10° | +8° |
+| Bar drift | Largest wrist x distance from its liftoff spot before knee height, ÷ shin length | ≤ 0.15 | +0.1 |
+| Lockout | Hip angle (shoulder-hip-knee) and knee angle at the top | Both ≥ 170° | −8° |
+| Leaning back at lockout | Shoulder x behind hip x, ÷ torso length | ≤ 0.1 | None |
+
+Pose models have no spine points, so spine rounding can't be measured. The app states this on every deadlift result.
+
+For all three lifts, concentric time per rep is reported as a fatigue signal, never as a form fault.
+
+### Matching the mannequin
+
+Open each exercise in Hevy, pause the animation at the bottom and top positions, and measure the angles on a private screenshot. Put the values in ideal.ts with a comment naming the frame. Keep the screenshots out of the repo and the app, since the animation is Hevy's. If the mannequin isn't shown from a true side view, its angles are distorted; note that and estimate by eye.
+
+## Replay UI
+
+The result screen opens paused on the first breakdown rep. The skeleton is drawn over the video, and the joints behind the failed metric are shown in red with their angle printed beside them.
+
+### Screens
+
+1. Lifts. Three cards, each showing the Hevy thumbnail (loaded from thumbnail_url, never stored), the title, the last check date and the last breakdown in one line.
+2. Lift page. A "Check form" button, a camera setup guide for that lift, a list of past checks, and the trend chart (breakdown rep vs share of e1RM).
+3. Upload and link. Pick a video from Photos or record one. Link it to a logged Hevy set or choose "not logged yet". A progress bar shows processing with a time estimate.
+4. Result. Described below.
+5. Settings. kg/lb switch, connected Hevy account, permissions granted, disconnect and delete, storage used, export video.
+
+### Result screen
+
+- Video with overlay. A canvas sits over the video element. Stored landmarks are drawn on each frame using requestVideoFrameCallback, interpolated between the 15 fps samples.
+- Reference lines. Squat: a horizontal line at knee height for depth. Bench: a vertical line through the shoulder. Deadlift: a vertical line at the wrist's liftoff position for bar drift.
+- Rep strip. One chip per rep under the video: pass, fail or can't assess. The breakdown rep is selected on open.
+- Controls. Speed at 0.25x, 0.5x and 1x, frame step, loop the selected rep. A toggle overlays rep 1 as a faded ghost skeleton, time-matched to the selected rep, so the change is visible.
+- Findings. One line per failed metric: measured value, limit, rep 1 value, confidence, cue and one accessory exercise. Below that, one line on what this camera view can't see.
+- Hevy panel. Linked set (weight × reps at RPE), the rep-count check, and buttons that open the approval card for each write.
+
+Run detection on the frames the video element displays. That way landmark coordinates follow the same rotation as what the user sees, which avoids the usual portrait-video rotation bug on iPhone.
+
+## Video storage, privacy and data handling
+
+Raw video and frame-by-frame landmarks never leave the phone. The backend holds only per-rep results, the linked set details and the Hevy tokens.
+
+| Data | Where it lives | Kept until | Size per 30 s set |
+|---|---|---|---|
+| Raw video | Phone, the app's private file storage (OPFS) | User deletes it | Same as the original clip |
+| Landmarks per sampled frame | Phone, next to the video | Deleted with the video | About 240 KB (33 points × 4 values × 450 frames, 32-bit) |
+| Per-rep metrics, breakdown rep, camera side | Convex | User disconnects | Under 5 KB |
+| Linked set: workout ID, weight, reps, RPE | Convex | User disconnects | Under 1 KB |
+| Hevy access and refresh tokens | Convex, encrypted with a key held in Convex environment variables | Disconnect, or a 401 from Hevy | Under 1 KB |
+| Write log: pinned note and routine IDs | Convex | User disconnects | Under 1 KB |
+
+### Keeping videos watchable
+
+- Onboarding asks the user to Add to Home Screen before the first save. Safari's 7-day deletion rule doesn't apply to Home Screen web apps.
+- After install, call navigator.storage.persist() and show usage from navigator.storage.estimate() in Settings.
+- Export any video through the share sheet (navigator.share with files) to Files or Photos.
+- Onboarding states plainly: videos live inside this app, and removing it from the Home Screen deletes them.
+
+### Privacy notice
+
+Hevy's terms require a published notice. Write one page covering what is stored and where (table above), why, that no AI provider receives any data in v1, that video stays on the phone, and how to delete everything (Disconnect in Settings). Link it on the connect screen, before the Hevy consent page.
+
+When you later add an LLM or cloud video backup, the terms' AI rules apply. Name each provider, state how long it keeps data, and use a plan that bars the provider from reusing it.
+
+## Schedule to Jan 16, 2027
+
+Six phases over 28 days, with two go/no-go gates in the first two weeks. Gate 1 tests the riskiest part, on-phone pose tracking and bench, before anything is built on top of it.
+
+1. **Dec 19 to 25: foundations.** Create the OAuth app and Convex project. Build the OAuth callback, token storage and refresh. Ship the PWA shell with an install prompt. Run MediaPipe on a picked video with a progress bar. Film the first test clips, bench first.
+   - Gate: a 30 s clip processes on your iPhone in 60 s or less, and bench landmarks hold through every rep.
+2. **Dec 26 to Jan 1: analysis engine.** Side detection and mirroring, cleaning, rep segmentation, metrics for all three lifts, mannequin values in ideal.ts, the breakdown rule, fixtures and Vitest.
+   - Gate: rep counts are 100% correct on clean clips.
+3. **Jan 2 to 5: replay.** Skeleton overlay, reference lines, rep strip, rep 1 ghost, camera-check messages, cue library.
+4. **Jan 5 to 8: Hevy.** Set linking, exercise-history trend, pinned note and routine writes behind approval cards, disconnect and delete.
+5. **Jan 9 to 13: validation.** Full run against the targets, tune limits or mark metrics experimental, privacy page, onboarding, sample videos. Feature freeze at the end of Jan 13.
+6. **Jan 14 to 15: package and submit.** README with the results table, three screenshots, judge rehearsal, submit on Jan 15.
+
+At 20 hours per week the plan uses 78 of about 80 hours, leaving roughly 2 hours of slack. The webhook prompt and keyframe image upload are outside the budget and only happen if a phase finishes early.
+
+| Phase | Dates | Hours | Biggest time sink |
+|---|---|---|---|
+| Foundations | Dec 19 to 25 | 18 | Getting MediaPipe stable in iOS Safari; first filming session |
+| Analysis engine | Dec 26 to Jan 1 | 20 | Rep segmentation edge cases; checking the mannequin |
+| Replay | Jan 2 to 5 | 10 | Keeping the overlay in sync with the video |
+| Hevy | Jan 5 to 8 | 12 | Approval cards; joining history with stored results |
+| Validation | Jan 9 to 13 | 12 | Second filming session, labeling reps, Kinovea checks |
+| Package and submit | Jan 14 to 15 | 6 | Fixes from the judge rehearsal |
+| Total | | 78 | |
+
+Filming, labeling reps and testing on the phone are manual and don't shrink. If a gate slips by more than two days, cut the corrective routine first (about 3 hours), then the heel-lift metric.
+
+### Working with Claude Code
+
+- One phase per session. A phase is done when its tests pass on fixtures and its gate is met, not when the code compiles.
+- Keep secrets in Convex environment variables and .env in .gitignore. Check the diff before every commit, since the repo goes to judges.
+
+## Validation and test protocol
+
+The app ships only if it catches deliberate faults at the right rep on a labeled test set, and its angles agree with hand measurement. Insight judges will ask how accurate it is, and these numbers are the answer.
+
+### Test clips
+
+- Per lift: 3 clean sets of 5 reps that match the mannequin, plus 1 set per fault where you fake that fault from rep 3 on.
+- Faults to fake. Squat: stopping high, extra forward lean, hips rising first. Bench: soft lockout, hips off the bench, bar finishing forward. Deadlift: hips shooting up, bar drifting forward, soft lockout.
+- Keep fault sets light, at or under about 60% of your e1RM. Never fake spine rounding.
+- Vary the conditions: left and right side, two camera distances, two lighting setups, fitted and loose clothes.
+- Label every rep in labels.csv: clip, rep number, expected result, fault name.
+
+### Targets
+
+| Check | Target |
+|---|---|
+| Rep count matches the labels | 100% on clean clips, ≥ 95% overall |
+| Deliberate fault flagged within ±1 rep of where it starts | ≥ 90% |
+| Clean reps pass | ≥ 90% |
+| "Can't assess" on clips with a correct camera setup | ≤ 10% of reps |
+| Joint angles vs hand measurement in Kinovea, 10 frames per lift | Mean error ≤ 5° |
+| Processing time on iPhone 12, 30 s clip at 15 fps | ≤ 60 s |
+| GPU vs CPU landmark difference | Under 1% of frame height, otherwise force CPU |
+
+A metric that misses its target gets labeled experimental and hidden by default. It does not ship as a hard pass/fail.
+
+### Automated tests
+
+Save the landmark output from every test clip as a JSON fixture. Vitest unit tests then run segmentation, metrics and breakdown detection on fixtures with no video involved, in seconds. This is the loop Claude Code works in: change the rules, rerun against labels.csv, compare scores.
+
+### Hevy tests
+
+- With a test account that has logged sets: link a set, load history, create and delete a pinned note, create a routine.
+- Let an access token expire (1 hour) and confirm the refresh path works once and saves the new refresh token.
+- Send the webhook endpoint a request with a wrong signature and confirm it's rejected.
+- Disconnect and confirm every row for that user is gone.
+
+### Judge rehearsal
+
+Have someone who hasn't seen the app open the link, add it to the Home Screen, connect Hevy, run a sample video and explain the result back. Target: under 5 minutes, no help. Fix every place they stall.
+
+## Submission checklist
+
+Submit through the Labs intake form by Jan 15. It needs a live link judges can use, the code repository and three screenshots.
+
+- [ ] OAuth app created in the developer portal with the four scopes and the Convex callback URL as redirect URI
+- [ ] Webhook URL added to the OAuth app, if the link prompt ships
+- [ ] Live HTTPS link that works in iPhone Safari and after Add to Home Screen
+- [ ] Public repo with no client secret, tokens or keys; secrets only in Convex environment variables; .env.example included
+- [ ] README covering what it does, architecture, the validation results table and the known limits per lift
+- [ ] Judge testing instructions: install, connect Hevy, run a sample video or film a set using the camera guide, link it, try a write-back
+- [ ] One sample video per lift with a visible breakdown
+- [ ] Three screenshots: result screen on the breakdown rep, trend chart, approval card next to the pinned note as it appears in Hevy
+- [ ] Privacy notice page linked from the connect screen
+- [ ] App name and logo follow clause 11: independent companion, no Hevy logo, no implied endorsement
+- [ ] Best Insight selected on the form
+- [ ] Feature freeze on Jan 13; nothing added after submission is judged
+
+Community Choice counts connected Hevy users at 23:59 PST on Jan 19, but the app starts capped at 10 accounts. Ask in the Hevy Labs Discord whether entries get reviewed to go past 10 before then.
+
+## Risks
+
+| Risk | Likelihood | Fallback |
+|---|---|---|
+| 80 hours total at 20 per week, about 2 hours of slack | High | Cut in this order: keyframe image, webhook prompt, corrective routine, heel-lift metric. Never cut replay, breakdown detection, Hevy linking or the validation table |
+| Bench tracking fails targets (lifter lying down, rack and plates in the way) | High | Test bench in week 1. If it misses, ship bench with lockout and hips metrics only, labeled experimental |
+| Judges have no lifting video of their own | High | In-app sample videos for each lift |
+| Processing too slow or runs out of memory on iPhone 12 | Medium | 15 fps sampling, lite model, frames scaled to 640 px, 60 s clip cap; drop to 10 fps if gate 1 still fails |
+| GPU delegate in iOS Safari gives wrong landmarks | Medium | Compare with CPU on fixtures; force CPU when they differ |
+| Draft limits don't match the mannequin's style of lift | Medium | Mannequin check in week 2; drift-vs-rep-1 still finds breakdowns without an exact ideal |
+| Videos lost because the app wasn't added to the Home Screen | Medium | Block saving until installed; export button |
+| Results read as medical or injury advice | Medium | Say "compared with Hevy's demo form", never "injury risk"; list what each view can't see |
+| Hevy portal issues: 10-account cap, API changes | Low | Create the OAuth app on day 1; ask in the Labs Discord early |
+| A routine or image written to Hevy can't be undone through the API | Low | Approval card says so before writing; pinned notes keep an undo |
+
+## Sources
+
+Hevy Labs and Hevy Labs rules · Hevy authentication and scopes · Hevy API reference · Hevy rate limits · Hevy API developer terms · Apple Developer Program and TestFlight · MediaPipe Pose Landmarker for Web · MediaPipe issue: wrong output with GPU delegate in iOS Safari · web.dev: storage for the web
+
+@AGENTS.md

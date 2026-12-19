@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dev-dist/
+.env
+.env.*
+!.env.example
+.vercel/
+# copied from node_modules by postinstall
+public/mediapipe/
+# test clips and mannequin screenshots stay off the repo
+clips/
+mannequin/
+*.mov
+*.mp4
+.gstack/
