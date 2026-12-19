@@ -12,6 +12,8 @@ These settle points the plan left open. They override the plan where they differ
 - **Convex env vars are declared** in `convex/convex.config.ts` and read via `env` from `_generated/server`. The Hevy ones are optional until the OAuth app exists; `APP_URL` is linked from the callback page.
 - **Pose assets are self-hosted.** The postinstall copies `vision_wasm_internal.{js,wasm}` to `public/mediapipe/wasm/`. The lite and full models live in `public/models/`. The service worker caches both on first use.
 - **Placeholder logo** in `public/icon.svg` (barbell over an F). Not final.
+- **Pose delegate: CPU (Dec 19, Gate 1 speed result).** iPhone 12, lite model, 15 fps, 14.4 s squat clip: GPU took 36.1 s (2.5× the clip, fails), CPU took 16.4 s (1.14×, passes; a 30 s clip is about 34 s). GPU vs CPU landmarks: mean 0.44%, p95 1.19%, max 5.2% of frame height (worst at toe/heel), over the 1% target. Both found the same 5 reps; thigh angles within 0.9°. Still open for Gate 1: bench landmarks holding, and whether the full model fits under 2× on CPU.
+- **One Euro smoothing:** minCutoff 1, beta 10, run forward and backward. Beta 0.5 read squat bottoms 3–5° shallow.
 
 ### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)
 

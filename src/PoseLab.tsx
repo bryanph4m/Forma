@@ -15,7 +15,8 @@ export function PoseLab() {
   const [file, setFile] = useState<File>();
   const [url, setUrl] = useState<string>();
   const [model, setModel] = useState<Model>("lite");
-  const [delegate, setDelegate] = useState<Delegate>("GPU");
+  // CPU: 2.2× faster than GPU on iPhone 12 and the reference the spec falls back to (see CLAUDE.md, Gate 1).
+  const [delegate, setDelegate] = useState<Delegate>("CPU");
   const [fps, setFps] = useState(15);
   const [progress, setProgress] = useState<{ done: number; total: number; started: number }>();
   const [run, setRun] = useState<PoseRun>();

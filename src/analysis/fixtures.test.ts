@@ -8,6 +8,7 @@ import { buildTrack, INDEX } from "./track";
 // Real clips saved from the Pose check screen. Rep counts move to labels.csv once clips are labeled per rep.
 const CLIPS: { file: string; lift: Lift; reps: number }[] = [
   { file: "squat/IMG_8490.lite.GPU.15fps.json", lift: "squat", reps: 5 },
+  { file: "squat/IMG_8490.lite.CPU.15fps.json", lift: "squat", reps: 5 },
 ];
 
 const load = (file: string): PoseRun => JSON.parse(readFileSync(`fixtures/${file}`, "utf8"));
