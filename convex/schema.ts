@@ -1,12 +1,75 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
+export const lift = v.union(v.literal("squat"), v.literal("bench"), v.literal("deadlift"));
+
+/** The logged Hevy set a video shows, read back from Hevy when linked (never taken from the client). */
+export const linkedSet = v.object({
+  workoutId: v.string(),
+  workoutTitle: v.string(),
+  workoutStart: v.string(),
+  exerciseIndex: v.number(),
+  setIndex: v.number(),
+  setType: v.string(),
+  weightKg: v.union(v.number(), v.null()),
+  reps: v.union(v.number(), v.null()),
+  rpe: v.union(v.number(), v.null()),
+});
+
 export default defineSchema({
   // One row per Hevy account, keyed by the user_id from Hevy's token response.
   users: defineTable({
     hevyUserId: v.string(),
     username: v.string(),
+    units: v.optional(v.union(v.literal("kg"), v.literal("lb"))), // display only; everything is stored in kg
   }).index("by_hevy_user", ["hevyUserId"]),
+
+  // One form check: per-rep results only. Video and landmarks stay on the phone.
+  analyses: defineTable({
+    userId: v.id("users"),
+    lift: lift,
+    clip: v.string(),
+    side: v.union(v.literal("left"), v.literal("right")),
+    breakdownRep: v.union(v.number(), v.null()), // 0-based
+    reps: v.array(
+      v.object({
+        status: v.union(v.literal("pass"), v.literal("fail"), v.literal("cant_assess")),
+        confidence: v.number(),
+        concentricS: v.number(),
+        values: v.record(v.string(), v.union(v.number(), v.null())),
+        findings: v.array(
+          v.object({
+            metric: v.string(),
+            value: v.number(),
+            reason: v.union(v.literal("limit"), v.literal("drift")),
+            bound: v.number(),
+            baseline: v.union(v.number(), v.null()),
+            baselineRep: v.union(v.number(), v.null()),
+          }),
+        ),
+      }),
+    ),
+    linked: v.optional(linkedSet),
+  }).index("by_user_lift", ["userId", "lift"]),
+
+  // Every write to Hevy, after the user approved it on an approval card.
+  writes: defineTable({
+    userId: v.id("users"),
+    lift: lift,
+    kind: v.union(v.literal("pinned_note"), v.literal("routine")),
+    hevyId: v.string(),
+    content: v.string(), // note text, or the routine's title and exercises
+    createdNote: v.optional(v.boolean()), // pinned note: Forma created it in this write (undo = delete)
+    previousContent: v.optional(v.string()), // pinned note: text before this write (undo = restore)
+    undone: v.boolean(),
+  }).index("by_user", ["userId"]),
+
+  // Hevy's built-in exercise templates (same for every account; custom ones are never cached).
+  templates: defineTable({
+    templateId: v.string(),
+    title: v.string(),
+    thumbnailUrl: v.union(v.string(), v.null()),
+  }).index("by_title", ["title"]),
 
   // Encrypted with TOKEN_ENCRYPTION_KEY. Deleted on disconnect or a 401 from Hevy.
   tokens: defineTable({

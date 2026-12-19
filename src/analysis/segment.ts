@@ -2,7 +2,8 @@ import type { Track } from "./track";
 
 // Pipeline step 6: rep segmentation on a 1-D height signal.
 
-export type Lift = "squat" | "bench" | "deadlift";
+import type { Lift } from "../../convex/shared";
+export type { Lift };
 export type Rep = {
   start: number; // frame index
   turn: number; // bottom for squat/bench, lockout for deadlift

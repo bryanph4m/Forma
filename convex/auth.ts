@@ -39,7 +39,7 @@ export const me = query({
   args: { sessionToken: v.string() },
   handler: async (ctx, { sessionToken }) => {
     const user = await sessionUser(ctx, sessionToken);
-    return user && { username: user.username };
+    return user && { username: user.username, units: user.units ?? "kg" };
   },
 });
 
@@ -49,12 +49,18 @@ export const disconnect = mutation({
   handler: async (ctx, { sessionToken }) => {
     const user = await sessionUser(ctx, sessionToken);
     if (!user) return;
-    // Add each new per-user table here (analyses, reps, writes) as later phases create them.
-    for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("userId", user._id)).collect())
+    // Every per-user table must be listed here.
+    const id = user._id;
+    for (const s of await ctx.db.query("sessions").withIndex("by_user", (q) => q.eq("userId", id)).collect())
       await ctx.db.delete("sessions", s._id);
-    for (const t of await ctx.db.query("tokens").withIndex("by_user", (q) => q.eq("userId", user._id)).collect())
+    for (const t of await ctx.db.query("tokens").withIndex("by_user", (q) => q.eq("userId", id)).collect())
       await ctx.db.delete("tokens", t._id);
-    await ctx.db.delete("users", user._id);
+    for (const w of await ctx.db.query("writes").withIndex("by_user", (q) => q.eq("userId", id)).collect())
+      await ctx.db.delete("writes", w._id);
+    for (const l of ["squat", "bench", "deadlift"] as const)
+      for (const a of await ctx.db.query("analyses").withIndex("by_user_lift", (q) => q.eq("userId", id).eq("lift", l)).collect())
+        await ctx.db.delete("analyses", a._id);
+    await ctx.db.delete("users", id);
   },
 });
 

@@ -1,24 +1,18 @@
 import { DrawingUtils, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { assess } from "./analysis/breakdown";
-import { cameraCheck } from "./analysis/camera";
+import { analyze as runAnalysis } from "./analysis/analyze";
 import { coverage, landmarkDiff } from "./analysis/compare";
-import { SQUAT_CANT_SEE, SQUAT_JOINTS, squatMetrics, SQUAT_RULES } from "./analysis/metrics/squat";
-import { countReps, type Lift } from "./analysis/segment";
-import { buildTrack } from "./analysis/track";
-import { message } from "./App";
+import { formatMetric as fmt } from "./analysis/cues";
+import { SQUAT_CANT_SEE } from "./analysis/metrics/squat";
+import type { Lift } from "./analysis/segment";
 import { runPose, type Delegate, type Model, type PoseRun } from "./pose";
+import { message } from "./session";
 
-/** Testing readout until the Phase 3 result screen: camera check, reps, and squat rep results. */
+/** Testing readout: camera check, reps, and squat rep results, without saving anything. */
 function analyze(run: PoseRun, lift: Lift) {
-  const track = buildTrack(run);
-  const reps = countReps(track, lift);
-  const camera = cameraCheck(run, lift === "squat" ? SQUAT_JOINTS : undefined);
-  const squat = lift === "squat" ? assess(squatMetrics(track, reps), SQUAT_RULES) : null;
-  return { reps, camera, squat };
+  const a = runAnalysis(run, lift);
+  return { reps: a.reps, camera: a.camera, squat: a.stored ? { reps: a.stored, breakdownRep: a.breakdownRep } : null };
 }
-
-const fmt = (metric: string, v: number) => (metric === "depth" || metric === "torsoLean" ? `${v.toFixed(1)}°` : v.toFixed(2));
 
 // Phase 1 gate tool: run pose on a picked clip, time it, eyeball the skeleton,
 // compare GPU with CPU, and save the landmarks as a test fixture.

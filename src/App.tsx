@@ -1,24 +1,47 @@
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
+import { LIFT_TITLES, type Lift } from "../convex/shared";
+import { READY } from "./analysis/analyze";
+import { faultText } from "./analysis/cues";
 import { PoseLab } from "./PoseLab";
+import { Check } from "./screens/Check";
+import { LiftPage } from "./screens/Lift";
+import { Result } from "./screens/Result";
+import { Settings } from "./screens/Settings";
+import { formatDate, go, message, setToken, useRoute, useSession } from "./session";
 
-const SESSION_KEY = "forma.session";
+export const LIFTS: Lift[] = ["squat", "bench", "deadlift"];
+const isLift = (s?: string): s is Lift => LIFTS.includes(s as Lift);
 
-const installed = () =>
+export const installed = () =>
   matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function App() {
+  const [screen, arg] = useRoute();
+  const { me } = useSession();
+
+  let body;
+  if (screen === "lab") body = <PoseLab />;
+  else if (screen === "settings") body = <Settings />;
+  else if (me === undefined) body = <p className="card muted">Checking Hevy connection…</p>;
+  else if (!me) body = <><Install /><Connect /></>;
+  else if (screen === "lift" && isLift(arg)) body = <LiftPage lift={arg} />;
+  else if (screen === "check" && isLift(arg)) body = <Check lift={arg} />;
+  else if (screen === "result" && arg) body = <Result id={arg} />;
+  else body = <><Install /><Lifts /></>;
+
   return (
     <main>
-      <header>
-        <h1>Forma</h1>
-        <p className="muted">Form checks for squat, bench and deadlift. An independent companion for Hevy users.</p>
+      <header className="top">
+        <a href="#/" className="brand"><h1>Forma</h1></a>
+        {me && <a href="#/settings" className="muted">Settings</a>}
       </header>
-      <Install />
-      <Hevy />
-      <PoseLab />
+      {body}
+      <footer className="muted">
+        An independent companion for Hevy users. Not made or endorsed by Hevy. · <a href="#/lab">Pose lab</a>
+      </footer>
     </main>
   );
 }
@@ -28,7 +51,6 @@ function Install() {
   useEffect(() => {
     if (installed()) navigator.storage?.persist?.().then(setPersisted);
   }, []);
-
   if (installed())
     return persisted === false ? <p className="card muted">Storage isn't marked persistent yet. Videos may be cleared under storage pressure.</p> : null;
   return (
@@ -43,74 +65,67 @@ function Install() {
   );
 }
 
-function Hevy() {
-  const [sessionToken, setSessionToken] = useState(() => localStorage.getItem(SESSION_KEY));
-  const me = useQuery(api.auth.me, sessionToken ? { sessionToken } : "skip");
+function Connect() {
   const start = useMutation(api.auth.start);
-  const disconnect = useMutation(api.auth.disconnect);
-  const loadLifts = useAction(api.hevy.lifts);
-  const [lifts, setLifts] = useState<Awaited<ReturnType<typeof loadLifts>>>();
   const [error, setError] = useState<string>();
-
   async function connect() {
     setError(undefined);
     try {
       const token = randomHex();
-      localStorage.setItem(SESSION_KEY, token);
-      setSessionToken(token);
+      setToken(token);
       location.href = await start({ state: randomHex(), sessionHash: await sha256Hex(token) });
     } catch (e) {
       setError(message(e));
     }
   }
-
-  if (sessionToken && me === undefined) return <section className="card muted">Checking Hevy connection…</section>;
-
-  if (!me)
-    return (
-      <section className="card">
-        <h2>Connect Hevy</h2>
-        <p>Forma reads your logged sets and can add form cues to Hevy, only after you approve each one.</p>
-        <button onClick={connect}>Connect Hevy</button>
-        {error && <p className="error">{error}</p>}
-      </section>
-    );
-
   return (
     <section className="card">
-      <h2>Hevy</h2>
-      <p>Connected as <b>{me.username}</b></p>
-      <div className="row">
-        <button onClick={() => loadLifts({ sessionToken: sessionToken! }).then(setLifts, (e) => setError(message(e)))}>
-          Find the three lifts
-        </button>
-        <button
-          className="secondary"
-          onClick={async () => {
-            await disconnect({ sessionToken: sessionToken! });
-            localStorage.removeItem(SESSION_KEY);
-            setSessionToken(null);
-            setLifts(undefined);
-          }}
-        >
-          Disconnect and delete
-        </button>
-      </div>
-      {lifts && (
-        <ul className="lifts">
-          {lifts.map((l) => (
-            <li key={l.title}>
-              {l.thumbnailUrl && <img src={l.thumbnailUrl} alt="" width={48} height={48} />}
-              <span>{l.title}</span>
-              <span className="muted">{l.id ?? "not found: check the exact title in Hevy"}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h2>Connect Hevy</h2>
+      <p>Forma reads your logged sets and can add form cues to Hevy, only after you approve each one.</p>
+      <button onClick={connect}>Connect Hevy</button>
       {error && <p className="error">{error}</p>}
     </section>
   );
 }
 
-export const message = (e: unknown) =>
-  (e as { data?: unknown }).data ? String((e as { data: unknown }).data) : e instanceof Error ? e.message : String(e);
+function Lifts() {
+  const { token } = useSession();
+  const templates = useQuery(api.hevy.liftTemplates);
+  const refresh = useAction(api.hevy.refreshTemplates);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (templates && token && !asked.current && LIFTS.some((l) => !templates[l])) {
+      asked.current = true;
+      refresh({ sessionToken: token }).catch(() => {});
+    }
+  }, [templates, token, refresh]);
+
+  return (
+    <section className="lift-cards">
+      {LIFTS.map((lift) => <LiftCard key={lift} lift={lift} thumb={templates?.[lift]?.thumbnailUrl ?? null} />)}
+    </section>
+  );
+}
+
+function LiftCard({ lift, thumb }: { lift: Lift; thumb: string | null }) {
+  const { token } = useSession();
+  const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");
+  const last = checks?.[0];
+  const finding = last && last.breakdownRep !== null ? last.reps[last.breakdownRep].findings[0] : null;
+  return (
+    <button className="card lift-card" onClick={() => go(`lift/${lift}`)}>
+      {thumb ? <img src={thumb} alt="" width={64} height={64} /> : <span className="thumb" />}
+      <span>
+        <b>{LIFT_TITLES[lift]}</b>
+        <span className="muted">
+          {!READY[lift]
+            ? "Form metrics coming soon"
+            : !last
+              ? "No checks yet"
+              : `${formatDate(last._creationTime)} · ${finding ? `rep ${last.breakdownRep! + 1}: ${faultText(lift, finding)}` : "no breakdown"}`}
+        </span>
+      </span>
+    </button>
+  );
+}
+

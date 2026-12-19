@@ -8,10 +8,13 @@
  * @module
  */
 
+import type * as analyses from "../analyses.js";
 import type * as auth from "../auth.js";
 import type * as crypto from "../crypto.js";
 import type * as hevy from "../hevy.js";
 import type * as http from "../http.js";
+import type * as shared from "../shared.js";
+import type * as writes from "../writes.js";
 
 import type {
   ApiFromModules,
@@ -20,10 +23,13 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  analyses: typeof analyses;
   auth: typeof auth;
   crypto: typeof crypto;
   hevy: typeof hevy;
   http: typeof http;
+  shared: typeof shared;
+  writes: typeof writes;
 }>;
 
 /**
