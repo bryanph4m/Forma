@@ -19,7 +19,7 @@ export function synthRun(
   pose: (i: number) => Partial<Record<Joint, Pt>>,
   o: { fps?: number; width?: number; height?: number; side?: Side; facingLeft?: boolean; vis?: (i: number, j: Joint) => number; otherSideVis?: number } = {},
 ): PoseRun {
-  const { fps = 15, width = 1080, height = 1920, side = "left" } = o;
+  const { fps = 15, width = 1920, height = 1080, side = "left" } = o; // landscape: the figure fits inside the frame
   const aspect = width / height;
   const other: Side = side === "left" ? "right" : "left";
   const frames = Array.from({ length: n }, (_, i) => {

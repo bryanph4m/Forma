@@ -26,6 +26,14 @@ describe("buildTrack", () => {
     expect(still().mirrored).toBe(false);
   });
 
+  test("treats points outside the image as unseen, however visible MediaPipe says they are", () => {
+    // portrait 9:16 is 0.5625 frame heights wide; the synthetic toe sits at x 0.62
+    const t = still({ width: 1080, height: 1920 });
+    expect(t.seen.toe.some(Boolean)).toBe(false);
+    expect(t.pts.toe.every((p) => p === null)).toBe(true);
+    expect(t.seen.heel.every(Boolean)).toBe(true);
+  });
+
   test("drops low-visibility points, fills gaps of 3 frames, keeps longer gaps", () => {
     const vis = (i: number) => ((i >= 5 && i <= 7) || (i >= 15 && i <= 18) ? 0.3 : 0.95);
     const t = still({ vis });

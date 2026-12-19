@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { PoseRun } from "../pose";
+import { assess } from "./breakdown";
 import { elevation } from "./geometry";
+import { squatMetrics, SQUAT_RULES } from "./metrics/squat";
 import { countReps, type Lift } from "./segment";
 import { buildTrack, INDEX } from "./track";
 
@@ -18,6 +20,17 @@ for (const clip of CLIPS)
   test(`${clip.file}: ${clip.reps} reps`, () => {
     expect(countReps(buildTrack(load(clip.file)), clip.lift)).toHaveLength(clip.reps);
   });
+
+test("IMG_8490: above parallel on every rep, but feet cut off so no rep can be assessed", () => {
+  // Bryan, Dec 19: these squats stopped above parallel. The toes sit below the frame edge.
+  for (const file of ["squat/IMG_8490.lite.CPU.15fps.json", "squat/IMG_8490.lite.GPU.15fps.json"]) {
+    const t = buildTrack(load(file));
+    const inputs = squatMetrics(t, countReps(t, "squat"));
+    expect(inputs).toHaveLength(5);
+    for (const r of inputs) expect(r.values.depth!).toBeGreaterThan(0);
+    expect(assess(inputs, SQUAT_RULES).reps.every((r) => r.status === "cant_assess")).toBe(true);
+  }
+});
 
 test("smoothing keeps squat bottoms within 1° of the raw landmarks", () => {
   const run = load("squat/IMG_8490.lite.GPU.15fps.json");

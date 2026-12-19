@@ -42,7 +42,11 @@ export type Track = {
 
 type RunLike = Pick<PoseRun, "fps" | "width" | "height" | "frames">;
 
-const median = (xs: number[]) => {
+/** Landmark i of a raw frame lies inside the image (normalized coords in [0, 1]). */
+export const inFrame = (f: number[], i: number) =>
+  f[i * 4] >= 0 && f[i * 4] <= 1 && f[i * 4 + 1] >= 0 && f[i * 4 + 1] <= 1;
+
+export const median = (xs: number[]) => {
   if (!xs.length) return NaN;
   const s = [...xs].sort((a, b) => a - b);
   const m = s.length >> 1;
@@ -52,7 +56,9 @@ const median = (xs: number[]) => {
 export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
   const aspect = run.width / run.height;
   const raw = (f: number[] | null, i: number) =>
-    f && { x: f[i * 4] * aspect, y: 1 - f[i * 4 + 1], v: f[i * 4 + 3] };
+    f && { x: f[i * 4] * aspect, y: 1 - f[i * 4 + 1], v: f[i * 4 + 3], inFrame: inFrame(f, i) };
+  // A point outside the image is MediaPipe's guess, not an observation (feet cut off reported at visibility 0.8).
+  const usable = (p: ReturnType<typeof raw>) => !!p && p.v >= VIS_MIN && p.inFrame;
 
   // Step 2a: the side with higher average visibility (missing frames count as 0).
   const meanVis = (side: Side) =>
@@ -65,7 +71,7 @@ export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
     median(
       run.frames.flatMap((f) => {
         const p = raw(f, a), q = raw(f, b);
-        return p && q && p.v >= VIS_MIN && q.v >= VIS_MIN ? [p.x - q.x] : [];
+        return usable(p) && usable(q) ? [p!.x - q!.x] : [];
       }),
     );
   let dir = facing(idx.toe, idx.heel);
@@ -78,7 +84,7 @@ export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
   for (const j of JOINTS) {
     const series = run.frames.map((f) => {
       const p = raw(f, idx[j]);
-      return p && p.v >= VIS_MIN ? { x: mirrored ? aspect - p.x : p.x, y: p.y } : null;
+      return usable(p) ? { x: mirrored ? aspect - p!.x : p!.x, y: p!.y } : null;
     });
     seen[j] = series.map((p) => p !== null);
     pts[j] = smooth(fillGaps(series), run.fps, smoothing);
