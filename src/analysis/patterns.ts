@@ -22,9 +22,11 @@ type Read = Pick<MetricDef, "at" | "over" | "reduce" | "relative">;
 const atTurn: Read = { at: "turn" }, atStart: Read = { at: "start" }, atEnd: Read = { at: "end" };
 const repRange: Read = { over: "rep", reduce: "range" }, repMin: Read = { over: "rep", reduce: "min" };
 
-function rule(id: string, label: string, measure: Measure, read: Read, r: MetricDef["rule"], fault: string, cue: string, filming: string): MetricDef {
-  return { id, label, unit: "°", measure, ...read, rule: r, cue: { fault, cue, filming } };
+function rule(id: string, label: string, measure: Measure, read: Read, r: MetricDef["rule"], fault: string, cue: string, filming: string, unit: MetricDef["unit"] = "°"): MetricDef {
+  return { id, label, unit, measure, ...read, rule: r, cue: { fault, cue, filming } };
 }
+const riseMax = (from: "rep"): Read => ({ over: from, relative: true, reduce: "max" });
+const WRIST_SPAN: Measure = { kind: "spanRatio", a: ["L.wrist", "R.wrist"], b: ["L.shoulder", "R.shoulder"] }; // wrist gap ÷ shoulder width
 
 const SIDE_SETUP = "Film from the side, whole body in frame, camera at about hip height.";
 const FRONT_SETUP = "Film from the front, whole body in frame, camera at about chest height.";
@@ -32,7 +34,7 @@ const SIDE_CANT_SEE = "This side view can't see movement toward or away from the
 const FRONT_CANT_SEE = "This front view can't see movement toward or away from the camera, such as leaning forward or the path of the weight.";
 
 function pattern(id: string, name: string, view: View, signal: Signal, metrics: MetricDef[]): Pattern {
-  const needs = [...new Set<PointRef>([signal.point, ...metrics.flatMap((m) => measurePoints(m.measure))])];
+  const needs = [...new Set<PointRef>([...(signal.span ?? [signal.point]), ...metrics.flatMap((m) => measurePoints(m.measure))])];
   return {
     id, name, view, metrics, needs, hevyTitle: "",
     signal: { ...signal, adaptive: true },
@@ -151,6 +153,35 @@ export const PATTERNS: Pattern[] = [
   pattern("kneeRaise", "knee raise", "side", { point: "knee", axis: "y", startsAt: "bottom" }, [
     rule("height", "Hip angle at the top", HIP, atTurn, { max: 100, drift: 15 }, "Didn't raise the knees high enough", "Bring your knees up to at least hip height.", sideOn),
   ]),
+  pattern("calfRaise", "standing calf raise", "side", { point: "heel", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Heel rise", { kind: "y", point: "heel", scale: "shin" }, riseMax("rep"), { min: 0.1, drift: -0.05 }, "Didn't rise onto the toes", "Push up as high as you can onto the balls of your feet.", "Keep both feet fully in frame at ankle height.", "shins"),
+    rule("knees", "Most bent knee angle", KNEE, repMin, { min: 155, drift: -10 }, "Bent the knees", "Keep your knees straight and let only your ankles move.", sideOn),
+  ]),
+  pattern("calfRaiseSeated", "seated calf raise", "side", { point: "heel", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Heel rise", { kind: "y", point: "heel", scale: "shin" }, riseMax("rep"), { min: 0.1, drift: -0.05 }, "Didn't rise onto the toes", "Push up as high as you can onto the balls of your feet.", "Keep both feet fully in frame at ankle height.", "shins"),
+  ]),
+  pattern("shrug", "shrug", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Shoulder rise", { kind: "y", point: "shoulder", scale: "torso" }, riseMax("rep"), { min: 0.05, drift: -0.03 }, "Barely shrugged", "Lift your shoulders straight up toward your ears.", "Film at shoulder height so the rise shows clearly.", "torsos"),
+    rule("arms", "Most bent elbow angle", ELBOW, repMin, { min: 150, drift: -10 }, "Bent the arms", "Keep your arms straight; only your shoulders move.", sideOn),
+    rule("rock", "Torso movement during the rep", TORSO, repRange, { max: 10, drift: 8 }, "Rocked the body", "Stand still and lift with your shoulders.", sideOn),
+  ]),
+  pattern("flyLying", "dumbbell fly", "front", { point: "L.wrist", span: ["L.wrist", "R.wrist"], axis: "x", startsAt: "bottom" }, [
+    rule("open", "Wrist spread at the bottom", WRIST_SPAN, atTurn, { min: 1.8, drift: -0.3 }, "Didn't open the arms wide", "Lower the weights out wide until you feel a stretch across your chest.", "Film from your feet, so both arms move across the picture.", "×"),
+    rule("close", "Wrist spread at the top", WRIST_SPAN, atEnd, { max: 1.3, drift: 0.3 }, "Didn't bring the weights together", "Bring the weights together over your chest.", "Film from your feet, so both arms move across the picture.", "×"),
+    rule("elbowsL", "Left elbow movement", ang("L.shoulder", "L.elbow", "L.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the left arm", "Keep a fixed, slight bend in your elbows; it's a hug, not a press.", "Keep both arms in frame."),
+    rule("elbowsR", "Right elbow movement", ang("R.shoulder", "R.elbow", "R.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the right arm", "Keep a fixed, slight bend in your elbows; it's a hug, not a press.", "Keep both arms in frame."),
+  ]),
+  pattern("flyStanding", "chest fly", "front", { point: "L.wrist", span: ["L.wrist", "R.wrist"], axis: "x", startsAt: "top" }, [
+    rule("close", "Wrist spread at full squeeze", WRIST_SPAN, atTurn, { max: 1.3, drift: 0.3 }, "Didn't bring the hands together", "Bring your hands together in front of your chest.", "Face the camera square on, whole upper body in frame.", "×"),
+    rule("open", "Wrist spread at the start", WRIST_SPAN, atStart, { min: 1.8, drift: -0.3 }, "Didn't open the arms fully", "Let your arms open wide between reps.", "Face the camera square on, whole upper body in frame.", "×"),
+    rule("elbowsL", "Left elbow movement", ang("L.shoulder", "L.elbow", "L.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the left arm", "Keep a fixed, slight bend in your elbows.", "Keep both arms in frame."),
+    rule("elbowsR", "Right elbow movement", ang("R.shoulder", "R.elbow", "R.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the right arm", "Keep a fixed, slight bend in your elbows.", "Keep both arms in frame."),
+  ]),
+  pattern("reverseFly", "reverse fly", "front", { point: "L.wrist", span: ["L.wrist", "R.wrist"], axis: "x", startsAt: "bottom" }, [
+    rule("open", "Wrist spread at full pull", WRIST_SPAN, atTurn, { min: 2.0, drift: -0.3 }, "Didn't pull the arms wide", "Pull your arms out wide until they're in line with your shoulders.", "Film from straight in front or behind, both arms in frame.", "×"),
+    rule("elbowsL", "Left elbow movement", ang("L.shoulder", "L.elbow", "L.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the left arm", "Keep your elbows softly bent and move from the shoulders.", "Keep both arms in frame."),
+    rule("elbowsR", "Right elbow movement", ang("R.shoulder", "R.elbow", "R.wrist"), repRange, { max: 35, drift: 10 }, "Bent and straightened the right arm", "Keep your elbows softly bent and move from the shoulders.", "Keep both arms in frame."),
+  ]),
 ];
 
 const byId = new Map(PATTERNS.map((p) => [p.id, p]));
@@ -166,7 +197,16 @@ export function classify(title: string): string | null {
   const has = (re: RegExp) => re.test(s);
   if (has(/stretch|plank|hold|\bhang\b|walk|run|cycl|bike|elliptical|rowing machine|jump rope|stair|sled|carry|farmer|swim|jog|\bski/)) return null;
   if (has(/negative|scapular|kipping|isometric|jump|throw|clean|snatch|jerk|burpee/)) return null;
-  if (has(/single arm|one arm/) && has(/lateral raise/)) return null; // one arm moves: the front-view rule checks both
+  if (has(/single arm|one arm/) && has(/lateral raise|crossover|fly/)) return null; // one arm moves: the front-view rules check both
+  if (has(/single leg/) && has(/calf/)) return null; // side view can't tell whether the visible leg is the working one
+
+  if (has(/calf press|calf extension/)) return null; // leg-press-style machine: a different movement
+  if (has(/seated calf raise/)) return "calfRaiseSeated";
+  if (has(/calf raise/)) return "calfRaise";
+  if (has(/shrug/)) return "shrug";
+  if (has(/reverse fly/)) return has(/machine|cable/) && !has(/single arm/) ? "reverseFly" : null; // bent-over dumbbell: torso position fits no view
+  if (has(/chest fly|flys?|crossover|pec deck|butterfly/) && !has(/dragonfly/))
+    return has(/dumbbell/) ? "flyLying" : "flyStanding";
 
   if (has(/lateral raise|side raise/)) return "lateralRaise";
   if (has(/front raise/)) return "frontRaise";

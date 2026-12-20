@@ -48,7 +48,14 @@ export type MetricDef = {
 };
 
 /** adaptive: a turning point needs 40% of the set's own range (patterns), instead of 0.25 shin lengths. */
-export type Signal = { point: PointRef; axis: "x" | "y"; startsAt: "top" | "bottom"; adaptive?: boolean };
+export type Signal = {
+  point: PointRef;
+  axis: "x" | "y";
+  startsAt: "top" | "bottom";
+  adaptive?: boolean;
+  /** Instead of one point: the horizontal gap between two (e.g. the wrists in a fly), whichever side faces the camera. */
+  span?: [PointRef, PointRef];
+};
 
 export type Profile = {
   id: string;
@@ -176,7 +183,11 @@ export const rulesOf = (p: Profile): Rule[] => p.metrics.map((m) => ({ metric: m
 /** Reps from the profile's signal: 0.25 shin lengths of prominence, as in the plan. */
 export function profileReps(t: Track, p: Profile): Rep[] {
   const s = p.signal;
-  const sig = t.pts.hip.map((_, i) => point(t, s.point, i)?.[s.axis] ?? null);
+  const sig = t.pts.hip.map((_, i) => {
+    if (!s.span) return point(t, s.point, i)?.[s.axis] ?? null;
+    const a = point(t, s.span[0], i), b = point(t, s.span[1], i);
+    return a && b ? Math.abs(a.x - b.x) : null;
+  });
   let minProminence = MIN_PROMINENCE_SHINS * t.lengths.shin;
   if (s.adaptive) {
     const vals = sig.filter((v): v is number => v !== null).sort((a, b) => a - b);
