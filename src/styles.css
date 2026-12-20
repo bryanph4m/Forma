@@ -80,3 +80,6 @@ code { font-size: 0.85em; }
 .controls { margin: 0.5rem 0; }
 .controls button { min-width: 44px; padding: 0.5rem 0.7rem; }
 .controls label { display: flex; gap: 0.35rem; align-items: center; min-height: 44px; }
+.privacy h3 { margin-top: 1.2rem; }
+.privacy ul { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
+.privacy .table td { vertical-align: top; }

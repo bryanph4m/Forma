@@ -6,6 +6,7 @@ import { LIFT_TITLES, type Lift } from "../convex/shared";
 import { READY } from "./analysis/analyze";
 import { faultText } from "./analysis/cues";
 import { PoseLab } from "./PoseLab";
+import { Privacy } from "./screens/Privacy";
 import { Check } from "./screens/Check";
 import { LiftPage } from "./screens/Lift";
 import { Result } from "./screens/Result";
@@ -21,6 +22,7 @@ export function App() {
 
   let body;
   if (screen === "lab") body = <PoseLab />;
+  else if (screen === "privacy") body = <Privacy />;
   else if (screen === "settings") body = <Settings />;
   else if (me === undefined) body = <p className="card muted">Checking Hevy connection…</p>;
   else if (!me) body = <><Install /><Connect /></>;
@@ -37,7 +39,7 @@ export function App() {
       </header>
       {body}
       <footer className="muted">
-        An independent companion for Hevy users. Not made or endorsed by Hevy. · <a href="#/lab">Pose lab</a>
+        An independent companion for Hevy users. Not made or endorsed by Hevy. · <a href="#/privacy">Privacy</a> · <a href="#/lab">Pose lab</a>
       </footer>
     </main>
   );
@@ -79,6 +81,7 @@ function Connect() {
     <section className="card">
       <h2>Connect Hevy</h2>
       <p>Forma reads your logged sets and can add form cues to Hevy, only after you approve each one.</p>
+      <p>Before you connect, read <a href="#/privacy">what Forma stores and how to delete it</a>. Your videos never leave your phone.</p>
       <button onClick={connect}>Connect Hevy</button>
       {error && <p className="error">{error}</p>}
     </section>
