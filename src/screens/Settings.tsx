@@ -1,7 +1,7 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import { LIFT_TITLES } from "../../convex/shared";
+import { isLift, LIFT_TITLES } from "../../convex/shared";
 import { clearClips } from "../clips";
 import { formatDate, go, message, setToken, useSession } from "../session";
 
@@ -17,6 +17,8 @@ export function Settings() {
   const setUnits = useMutation(api.analyses.setUnits);
   const disconnect = useMutation(api.auth.disconnect);
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
+  const mine = useQuery(api.exercises.list, token ? { sessionToken: token } : "skip");
+  const titleOf = (key: string) => (isLift(key) ? LIFT_TITLES[key] : mine?.find((e) => e.key === key)?.title ?? "an exercise you removed");
   const undo = useAction(api.hevy.undo);
   const [storage, setStorage] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -63,7 +65,7 @@ export function Settings() {
           <ul className="list">
             {writes.map((w) => (
               <li key={w._id}>
-                <b>{w.kind === "pinned_note" ? "Pinned note" : "Routine"}</b> on {LIFT_TITLES[w.lift]} · {formatDate(w._creationTime)}
+                <b>{w.kind === "pinned_note" ? "Pinned note" : "Routine"}</b> on {titleOf(w.lift)} · {formatDate(w._creationTime)}
                 {w.undone ? " · undone" : ""}
                 <div className="muted">{w.content}</div>
                 <div className="muted">Hevy ID {w.hevyId}</div>

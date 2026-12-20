@@ -1,10 +1,10 @@
 import { PoseLandmarker } from "@mediapipe/tasks-vision";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc } from "../../convex/_generated/dataModel";
-import type { Lift } from "../../convex/shared";
 import { analyze } from "../analysis/analyze";
 import { formatMetric, metricDef } from "../analysis/cues";
-import { jointsOf, measurePoints } from "../analysis/profile";
+import { angleSet, type Reference } from "../analysis/generic";
+import { jointsOf, measurePoints, type PointRef } from "../analysis/profile";
 import { ghostFrame, landmarksAt, type Landmark } from "../analysis/replay";
 import { INDEX } from "../analysis/track";
 import { exportClip, type Clip } from "../clips";
@@ -17,9 +17,9 @@ const VIS = 0.5;
 const SKELETON = "#7cf", FAIL = "#ff6b6b", GHOST = "rgba(255,255,255,0.35)", REF = "rgba(255,212,121,0.8)";
 const SPEEDS = [0.25, 0.5, 1];
 
-type Props = { lift: Lift; clip: Clip; stored: Doc<"analyses">["reps"]; sel: number };
+type Props = { lift: string; reference: Reference | null; clip: Clip; stored: Doc<"analyses">["reps"]; sel: number };
 
-export function Replay({ lift, clip, stored, sel }: Props) {
+export function Replay({ lift, reference, clip, stored, sel }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [speed, setSpeed] = useState(0.5);
@@ -31,7 +31,14 @@ export function Replay({ lift, clip, stored, sel }: Props) {
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
 
   const { run } = clip;
-  const { track, reps } = useMemo(() => analyze(run, lift), [run, lift]); // rep frame ranges, recomputed on the phone
+  const { track, reps } = useMemo(() => analyze(run, lift, reference), [run, lift, reference]); // rep frame ranges, recomputed on the phone
+
+  /** The points behind a failed metric: an expert metric's measure, or a generic angle. */
+  const pointsOf = (metric: string): PointRef[] => {
+    if (metric.startsWith("dev:")) return angleSet(reference?.view ?? "side").find((a) => a.id === metric.slice(4))?.pts ?? [];
+    const m = metricDef(lift, metric);
+    return m ? measurePoints(m.measure) : [];
+  };
   const rep = reps[sel];
   const idx = INDEX[track.side];
 
@@ -99,8 +106,7 @@ export function Replay({ lift, clip, stored, sel }: Props) {
       if (rep && f >= rep.start && f <= rep.end) {
         ctx.font = `600 ${Math.round(w / 24)}px system-ui`;
         for (const finding of failed) {
-          const m = metricDef(lift, finding.metric);
-          const joints = (m ? measurePoints(m.measure).flatMap((ref) => jointsOf(track, ref)) : [])
+          const joints = pointsOf(finding.metric).flatMap((ref) => jointsOf(track, ref))
             .map(([s, j]) => lm[INDEX[s][j]])
             .filter(seen);
           ctx.strokeStyle = ctx.fillStyle = FAIL;
@@ -136,7 +142,7 @@ export function Replay({ lift, clip, stored, sel }: Props) {
       el.removeEventListener("seeked", paint);
       el.removeEventListener("loadeddata", paint);
     };
-  }, [run, reps, rep, sel, stored, ghost, loop, lift, idx]);
+  }, [run, reps, rep, sel, stored, ghost, loop, lift, idx, reference]);
 
   const step = (d: number) => {
     const el = video.current!;

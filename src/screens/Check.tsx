@@ -1,16 +1,17 @@
 import { useMutation } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import { LIFT_TITLES, type Lift } from "../../convex/shared";
 import { analyze } from "../analysis/analyze";
 import type { CameraProblem } from "../analysis/camera";
 import { keepClip } from "../clips";
+import { useExercise } from "../exercise";
 import { runPose } from "../pose";
 import { go, installed, message, useSession } from "../session";
 
 /** Pick or film a set, process it on the phone, check the camera setup, save the per-rep results. */
-export function Check({ lift }: { lift: Lift }) {
+export function Check({ lift }: { lift: string }) {
   const { token } = useSession();
+  const ex = useExercise(lift);
   const save = useMutation(api.analyses.save);
   const video = useRef<HTMLVideoElement>(null);
   const [file, setFile] = useState<File>();
@@ -36,9 +37,9 @@ export function Check({ lift }: { lift: Lift }) {
       const run = await runPose(video.current!, { clip: file!.name, model: "lite", delegate: "CPU", fps: 15 }, (done, total) =>
         setProgress({ done, total, started }),
       );
-      const a = analyze(run, lift);
+      const a = analyze(run, lift, ex?.reference);
       if (!a.camera.ok) return setProblems(a.camera.problems);
-      if (!a.reps.length || !a.stored) return setError("No reps found. Film the whole set from the side, starting before the first rep.");
+      if (!a.reps.length) return setError("No reps found. Film the whole set from the side, starting before the first rep.");
       const id = await save({ sessionToken: token!, lift, clip: file!.name, side: a.track.side, breakdownRep: a.breakdownRep, reps: a.stored });
       // In memory at once, written to the phone's storage in the background: the result never waits on storage.
       void keepClip(id, file!, run).catch(() => {});
@@ -56,7 +57,8 @@ export function Check({ lift }: { lift: Lift }) {
 
   return (
     <section className="card">
-      <h2>Check {LIFT_TITLES[lift]}</h2>
+      <h2>Check {ex?.title ?? "…"}</h2>
+      {ex && <p className="muted">{ex.setup}</p>}
       <p className="muted">Pick a video of one set (60 s or less) or film one. It's processed on this phone and the video never leaves it.</p>
       {!installed() && (
         <p className="warn">Forma isn't on your Home Screen, so this video won't be kept for replay later. The results are still saved.</p>

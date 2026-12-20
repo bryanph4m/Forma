@@ -3,11 +3,12 @@ import type { FunctionReturnType } from "convex/server";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
-import { formatWeight, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "../../convex/shared";
+import { formatWeight, NOTE_MAX, ROUTINE } from "../../convex/shared";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
 import { cueOf, faultText, formatMetric } from "../analysis/cues";
-import { PROFILES } from "../analysis/profiles";
+import type { Reference } from "../analysis/generic";
 import { loadClip, removeClip, type Clip } from "../clips";
+import { useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, installed, message, useSession } from "../session";
 import { Replay } from "./Replay";
 
@@ -18,12 +19,15 @@ export function Result({ id }: { id: string }) {
   const { token, me } = useSession();
   const a = useQuery(api.analyses.get, token ? { sessionToken: token, id } : "skip");
   const remove = useMutation(api.analyses.remove);
+  const ex = useExercise(a?.lift ?? "");
   const [picked, setPicked] = useState<number>();
   const [clip, setClip] = useState<Clip | null>();
   useEffect(() => { loadClip(id).then(setClip); }, [id]);
 
   if (a === undefined) return <p className="card muted">Loading…</p>;
   if (a === null) return <p className="card">This check doesn't exist or belongs to another account.</p>;
+  if (!ex) return <p className="card muted">Loading…</p>;
+  const against = ex.profile ? "Hevy's demo form" : "your reference";
 
   const units = me?.units ?? "kg";
   const sel = picked ?? a.breakdownRep ?? 0;
@@ -32,17 +36,17 @@ export function Result({ id }: { id: string }) {
   return (
     <>
       <section className="card">
-        <h2>{LIFT_TITLES[a.lift]}</h2>
+        <h2>{ex.title}</h2>
         <p className="muted">{formatDate(a._creationTime)} · {a.clip} · filmed from the {a.side}</p>
         <p>
           {a.breakdownRep !== null
-            ? <>Form broke down at <b>rep {a.breakdownRep + 1}</b> of {a.reps.length}, compared with Hevy's demo form.</>
+            ? <>Form broke down at <b>rep {a.breakdownRep + 1}</b> of {a.reps.length}, compared with {against}.</>
             : a.reps.some((r) => r.status === "pass")
-              ? <>No breakdown in {a.reps.length} reps, compared with Hevy's demo form.</>
+              ? <>No breakdown in {a.reps.length} reps, compared with {against}.</>
               : <>Forma couldn't assess any of the {a.reps.length} reps. Check the camera setup.</>}
         </p>
 
-        {clip ? <Replay lift={a.lift} clip={clip} stored={a.reps} sel={sel} /> : clip === null && (
+        {clip ? <Replay lift={a.lift} reference={ex.reference} clip={clip} stored={a.reps} sel={sel} /> : clip === null && (
           <p className="muted">
             {installed()
               ? "The video for this check isn't on this phone."
@@ -58,14 +62,14 @@ export function Result({ id }: { id: string }) {
           ))}
         </div>
 
-        <RepFindings lift={a.lift} rep={rep} index={sel} reps={a.reps} />
-        <p className="muted">{PROFILES[a.lift].cantSee}</p>
+        <RepFindings ex={ex} rep={rep} index={sel} reps={a.reps} />
+        <p className="muted">{ex.cantSee}</p>
         <p className="muted">
           Concentric time per rep (a fatigue signal, not a fault): {a.reps.map((r) => r.concentricS.toFixed(2)).join(", ")} s
         </p>
       </section>
 
-      <HevyPanel a={a} units={units} />
+      <HevyPanel a={a} ex={ex} units={units} />
 
       <p className="row">
         <button className="secondary" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); await removeClip(a._id); go(`lift/${a.lift}`); }}>
@@ -76,7 +80,9 @@ export function Result({ id }: { id: string }) {
   );
 }
 
-function RepFindings({ lift, rep, index, reps }: { lift: Lift; rep: Analysis["reps"][number]; index: number; reps: Analysis["reps"] }) {
+function RepFindings({ ex, rep, index, reps }: { ex: ExerciseInfo; rep: Analysis["reps"][number]; index: number; reps: Analysis["reps"] }) {
+  const lift = ex.key;
+  const generic = { reference: ex.reference, values: rep.values };
   const conf = `${Math.round(rep.confidence * 100)}%`;
   if (rep.status === "cant_assess")
     return (
@@ -87,7 +93,7 @@ function RepFindings({ lift, rep, index, reps }: { lift: Lift; rep: Analysis["re
           : "One of the measurements couldn't be taken on this rep."}
       </p>
     );
-  if (rep.status === "pass") return <p><b>Rep {index + 1}:</b> within Hevy's demo range on every measured point. Tracking confidence {conf}.</p>;
+  if (rep.status === "pass") return <p><b>Rep {index + 1}:</b> within {ex.profile ? "Hevy's demo range" : "your reference's range"} on every measured point. Tracking confidence {conf}.</p>;
   return (
     <ul className="findings">
       {rep.findings.map((f) => {
@@ -95,9 +101,10 @@ function RepFindings({ lift, rep, index, reps }: { lift: Lift; rep: Analysis["re
         const baseRep = f.baselineRep !== null ? reps[f.baselineRep] : null;
         return (
           <li key={f.metric}>
-            <b>{faultText(lift, f)}</b>
+            <b>{capitalize(faultText(lift, f, generic))}</b>
             <div>
-              Rep {index + 1}: {formatMetric(lift, f.metric, f.value)} · {f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(lift, f.metric, f.bound)}
+              Rep {index + 1}: {formatMetric(lift, f.metric, f.value)} ·{" "}
+              {f.metric.startsWith("dev:") ? `allowed ±${Math.round(Math.abs(f.bound))}°` : <>{f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(lift, f.metric, f.bound)}</>}
               {baseRep && f.baselineRep !== index && <> · rep {f.baselineRep! + 1}: {formatMetric(lift, f.metric, baseRep.values[f.metric]!)}</>}
               {" "}· confidence {conf}
             </div>
@@ -111,7 +118,7 @@ function RepFindings({ lift, rep, index, reps }: { lift: Lift; rep: Analysis["re
 
 // ---------- Hevy panel ----------
 
-function HevyPanel({ a, units }: { a: Analysis; units: Units }) {
+function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units }) {
   const { token } = useSession();
   const unlink = useMutation(api.analyses.unlink);
   const [picking, setPicking] = useState(false);
@@ -140,12 +147,8 @@ function HevyPanel({ a, units }: { a: Analysis; units: Units }) {
         <SetPicker a={a} units={units} onDone={() => setPicking(false)} />
       ) : null}
 
-      {finding && cueOf(a.lift, finding.metric) && (
-        <>
-          <PinCard a={a} units={units} />
-          <RoutineCard a={a} />
-        </>
-      )}
+      {finding && <PinCard a={a} ex={ex} units={units} />}
+      {finding && cueOf(a.lift, finding.metric) && <RoutineCard a={a} ex={ex} />}
     </section>
   );
 }
@@ -198,7 +201,7 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
   return (
     <div className="picker">
       <p>Pick the set this video shows:</p>
-      {list.length === 0 && !busy && <p className="muted">No {LIFT_TITLES[a.lift]} sets found yet.</p>}
+      {list.length === 0 && !busy && <p className="muted">No sets of this exercise found yet.</p>}
       {list.map((w) => (
         <div key={w.id} className="workout">
           <b>{w.title}</b> <span className="muted">{formatDate(w.start)}</span>
@@ -225,23 +228,23 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
 
 // ---------- Approval cards: show exactly what gets written, then write only on "Add to Hevy" ----------
 
-export function noteText(a: Analysis, units: Units) {
+export function noteText(a: Analysis, units: Units, reference: Reference | null) {
   const f = a.reps[a.breakdownRep!].findings[0];
-  const cue = cueOf(a.lift, f.metric)!;
+  const cue = cueOf(a.lift, f.metric);
   const l = a.linked;
   const set = l && l.weightKg !== null && l.reps !== null ? ` at ${formatWeight(l.weightKg, units)} × ${l.reps}` : "";
   const when = formatDate(l ? l.workoutStart : a._creationTime);
-  return `Forma check ${when}: ${faultText(a.lift, f)} from rep ${a.breakdownRep! + 1} of ${a.reps.length}${set}. Cue: ${cue.cue}`.slice(0, NOTE_MAX);
+  return `Forma check ${when}: ${capitalize(faultText(a.lift, f, { reference, values: a.reps[a.breakdownRep!].values }))} from rep ${a.breakdownRep! + 1} of ${a.reps.length}${set}. ${cue ? `Cue: ${cue.cue}` : "Compared with your reference."}`.slice(0, NOTE_MAX);
 }
 
-function PinCard({ a, units }: { a: Analysis; units: Units }) {
+function PinCard({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units }) {
   const { token } = useSession();
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const pin = useAction(api.hevy.pinNote);
   const undo = useAction(api.hevy.undo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const text = noteText(a, units);
+  const text = noteText(a, units, ex.reference);
   // State comes from Forma's write log, so it survives closing the app.
   const active = writes?.find((w) => w.kind === "pinned_note" && w.lift === a.lift && !w.undone);
   const pinned = active?.content === text;
@@ -257,7 +260,7 @@ function PinCard({ a, units }: { a: Analysis; units: Units }) {
       <h3>Pin this cue in Hevy</h3>
       <blockquote>{text}</blockquote>
       <p className="muted">
-        Where: pinned to {LIFT_TITLES[a.lift]} in Hevy, shown every time you log it.
+        Where: pinned to {ex.title} in Hevy, shown every time you log it.
         {active && !pinned ? " Replaces the text of Forma's current note there." : ""} You can undo this from Forma.
       </p>
       {writes === undefined ? null : pinned ? (
@@ -277,7 +280,7 @@ function PinCard({ a, units }: { a: Analysis; units: Units }) {
   );
 }
 
-function RoutineCard({ a }: { a: Analysis }) {
+function RoutineCard({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
   const { token } = useSession();
   const create = useAction(api.hevy.createRoutine);
   const [done, setDone] = useState(false);
@@ -285,7 +288,7 @@ function RoutineCard({ a }: { a: Analysis }) {
   const [error, setError] = useState<string>();
   const f = a.reps[a.breakdownRep!].findings[0];
   const cue = cueOf(a.lift, f.metric)!;
-  const title = `Forma · ${LIFT_TITLES[a.lift].replace(/ \(.*\)$/, "")}: ${cue.fault}`.slice(0, 100);
+  const title = `Forma · ${ex.title.replace(/ \(.*\)$/, "")}: ${cue.fault}`.slice(0, 100);
 
   return (
     <div className="approval">
@@ -312,3 +315,5 @@ function RoutineCard({ a }: { a: Analysis }) {
     </div>
   );
 }
+
+const capitalize = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);

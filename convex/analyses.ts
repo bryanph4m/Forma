@@ -1,6 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { sessionUser } from "./auth";
+import { checkKey } from "./exercises";
 import schema, { lift, linkedSet } from "./schema";
 
 const analysisFields = schema.tables.analyses.validator.fields;
@@ -19,6 +20,7 @@ export const save = mutation({
     const user = await sessionUser(ctx, sessionToken);
     if (!user) throw new ConvexError("Not connected to Hevy");
     if (a.reps.length > MAX_REPS) throw new ConvexError("Too many reps in one set");
+    checkKey(a.lift);
     return ctx.db.insert("analyses", { userId: user._id, ...a });
   },
 });

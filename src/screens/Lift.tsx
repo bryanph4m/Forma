@@ -1,25 +1,41 @@
-import { useAction, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
-import { formatWeight, LIFT_TITLES, type Lift } from "../../convex/shared";
+import { formatWeight, isLift } from "../../convex/shared";
 import { VALIDATED } from "../analysis/analyze";
-import { PROFILES } from "../analysis/profiles";
 import { faultText } from "../analysis/cues";
+import { useExercise } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
 
-export function LiftPage({ lift }: { lift: Lift }) {
+/** Any exercise: an expert profile (squat, bench, deadlift) or a generic one judged against its reference. */
+export function LiftPage({ lift }: { lift: string }) {
   const { token } = useSession();
+  const ex = useExercise(lift);
   const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");
+  const remove = useMutation(api.exercises.remove);
+  const [confirming, setConfirming] = useState(false);
+
+  if (ex === undefined) return <p className="card muted">Loading…</p>;
+  if (ex === null) return <p className="card">This exercise isn't in your list. <a href="#/add">Add an exercise</a></p>;
+  const ready = !!ex.profile || !!ex.reference;
 
   return (
     <>
       <section className="card">
-        <h2>{LIFT_TITLES[lift]}</h2>
-        <p className="muted">{PROFILES[lift].setup}</p>
-        {!VALIDATED[lift] && (
+        <h2>{ex.title}</h2>
+        <p className="muted">{ex.setup}</p>
+        {isLift(lift) && !VALIDATED[lift] && (
           <p className="warn">These rules are drafts from Forma's plan and haven't been checked against real clips yet. Treat results as experimental.</p>
         )}
-        <button onClick={() => go(`check/${lift}`)}>Check form</button>
+        {ex.reference && <p>Judged against your reference ({ex.reference.reps} reps, {ex.reference.view} view).</p>}
+        <div className="row">
+          {ready && <button onClick={() => go(`check/${lift}`)}>Check form</button>}
+          {!ex.profile && (
+            <button className={ready ? "secondary" : ""} onClick={() => go(`reference/${lift}`)}>
+              {ex.reference ? "Re-record reference" : "Record reference"}
+            </button>
+          )}
+        </div>
       </section>
 
       <Trend lift={lift} />
@@ -34,7 +50,7 @@ export function LiftPage({ lift }: { lift: Lift }) {
                 <li key={c._id}>
                   <a href={`#/result/${c._id}`}>
                     <b>{formatDate(c._creationTime)}</b> · {c.reps.length} reps ·{" "}
-                    {f ? `breakdown at rep ${c.breakdownRep! + 1}: ${faultText(lift, f)}` : c.reps.some((r) => r.status === "pass") ? "no breakdown" : "couldn't assess"}
+                    {f ? `breakdown at rep ${c.breakdownRep! + 1}: ${faultText(lift, f, { reference: ex.reference, values: c.reps[c.breakdownRep!].values })}` : c.reps.some((r) => r.status === "pass") ? "no breakdown" : "couldn't assess"}
                     {c.linked ? "" : " · not linked"}
                   </a>
                 </li>
@@ -43,6 +59,16 @@ export function LiftPage({ lift }: { lift: Lift }) {
           </ul>
         )}
       </section>
+
+      {!ex.profile && (
+        <p className="row">
+          <button className="secondary" onClick={async () => {
+            if (!confirming) return setConfirming(true);
+            await remove({ sessionToken: token!, key: lift });
+            go("");
+          }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
+        </p>
+      )}
     </>
   );
 }
@@ -61,7 +87,7 @@ type Point = {
 };
 
 /** Breakdown rep against load as a share of e1RM: the user against their own past sets only. */
-function Trend({ lift }: { lift: Lift }) {
+function Trend({ lift }: { lift: string }) {
   const { token, me } = useSession();
   const load = useAction(api.hevy.trend);
   const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");

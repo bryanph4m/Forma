@@ -11,6 +11,7 @@
 import type * as analyses from "../analyses.js";
 import type * as auth from "../auth.js";
 import type * as crypto from "../crypto.js";
+import type * as exercises from "../exercises.js";
 import type * as hevy from "../hevy.js";
 import type * as http from "../http.js";
 import type * as shared from "../shared.js";
@@ -26,6 +27,7 @@ declare const fullApi: ApiFromModules<{
   analyses: typeof analyses;
   auth: typeof auth;
   crypto: typeof crypto;
+  exercises: typeof exercises;
   hevy: typeof hevy;
   http: typeof http;
   shared: typeof shared;

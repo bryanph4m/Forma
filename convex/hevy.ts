@@ -19,7 +19,8 @@ type TrendPoint = {
   detectedReps: number;
   assessed: number;
 };
-import { e1rmAt, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "./shared";
+import { checkKey } from "./exercises";
+import { e1rmAt, isLift, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "./shared";
 
 // Every Hevy call goes through here. Paths are fixed in code, never taken from the
 // client, so this is not a general proxy. Never add PUT /v1/workouts/{id}.
@@ -222,8 +223,12 @@ async function templates(ctx: ActionCtx, userId: Id<"users">, titles: string[]):
   return new Map(found.map((f) => [f!.title, f!.templateId]));
 }
 
-const liftTemplate = async (ctx: ActionCtx, userId: Id<"users">, lift: Lift): Promise<string> =>
-  (await templates(ctx, userId, [LIFT_TITLES[lift]])).get(LIFT_TITLES[lift])!;
+/** The Hevy template behind an exercise key: a profile's title looked up, or the id in "t:<id>". */
+async function templateFor(ctx: ActionCtx, userId: Id<"users">, key: string): Promise<string> {
+  checkKey(key);
+  if (isLift(key)) return (await templates(ctx, userId, [LIFT_TITLES[key]])).get(LIFT_TITLES[key])!;
+  return key.slice(2);
+}
 
 /** Fills the template cache, so the Lifts screen gets ids and thumbnails. */
 export const refreshTemplates = action({
@@ -251,7 +256,7 @@ export const workouts = action({
   args: { sessionToken: v.string(), lift, page: v.number() },
   handler: async (ctx, { sessionToken, lift, page }) => {
     const userId = await requireUser(ctx, sessionToken);
-    const templateId = await liftTemplate(ctx, userId, lift);
+    const templateId = await templateFor(ctx, userId, lift);
     const found = [];
     let p = Math.max(1, Math.floor(page)), pageCount = p;
     for (const last = p + SCAN_PAGES - 1; p <= last && p <= pageCount && found.length < WANT_WORKOUTS; p++) {
@@ -278,11 +283,11 @@ export const link = action({
     const userId = await requireUser(ctx, a.sessionToken);
     const analysis = await ctx.runQuery(internal.analyses.forUser, { userId, id: a.analysisId });
     if (!analysis) throw new ConvexError("Check not found");
-    const templateId = await liftTemplate(ctx, userId, analysis.lift);
+    const templateId = await templateFor(ctx, userId, analysis.lift);
     const w = await hevyJson<HevyWorkout>(ctx, userId, `/v1/workouts/${checkId(a.workoutId)}`);
     const ex = w.exercises.find((e) => e.index === a.exerciseIndex && e.exercise_template_id === templateId);
     const set = ex?.sets.find((s) => s.index === a.setIndex);
-    if (!ex || !set) throw new ConvexError(`That set isn't a ${LIFT_TITLES[analysis.lift]} set in this workout`);
+    if (!ex || !set) throw new ConvexError("That set isn't from this exercise in this workout");
     const linked = {
       workoutId: w.id,
       workoutTitle: w.title,
@@ -311,7 +316,7 @@ export const trend = action({
   args: { sessionToken: v.string(), lift },
   handler: async (ctx, { sessionToken, lift }): Promise<TrendPoint[]> => {
     const userId = await requireUser(ctx, sessionToken);
-    const templateId = await liftTemplate(ctx, userId, lift);
+    const templateId = await templateFor(ctx, userId, lift);
     const r = await hevyJson<{ exercise_history: HistoryEntry[] }>(ctx, userId, `/v1/exercise_history/${templateId}`);
     const history = r.exercise_history.map((h) => ({ start: h.workout_start_time, setType: h.set_type, weightKg: h.weight_kg, reps: h.reps }));
     const all: Doc<"analyses">[] = await ctx.runQuery(internal.analyses.listInternal, { userId, lift });
@@ -344,7 +349,7 @@ export const pinNote = action({
     const content = a.content.trim();
     if (!content || content.length > NOTE_MAX) throw new ConvexError(`A note must be 1 to ${NOTE_MAX} characters`);
     const userId = await requireUser(ctx, a.sessionToken);
-    const templateId = await liftTemplate(ctx, userId, a.lift);
+    const templateId = await templateFor(ctx, userId, a.lift);
 
     // Read the live text first, so undo restores what was really there (the user may have edited it in Hevy).
     const active: Doc<"writes"> | null = await ctx.runQuery(internal.writes.activeNote, { userId, lift: a.lift });
@@ -403,6 +408,7 @@ export const createRoutine = action({
   handler: async (ctx, a): Promise<Id<"writes">> => {
     if (!a.title.trim() || a.title.length > 100 || a.notes.length > NOTE_MAX) throw new ConvexError("Routine title or notes too long");
     const userId = await requireUser(ctx, a.sessionToken);
+    checkKey(a.lift);
     const accessoryId = (await templates(ctx, userId, [a.accessory])).get(a.accessory)!;
     const sets = Array.from({ length: ROUTINE.sets }, () => ({
       type: "normal", weight_kg: null, reps: null, rep_range: { start: ROUTINE.repStart, end: ROUTINE.repEnd },
@@ -428,5 +434,20 @@ export const createRoutine = action({
       userId, lift: a.lift, kind: "routine", hevyId: routine.id,
       content: `${a.title.trim()}: ${a.accessory}, ${ROUTINE.sets} × ${ROUTINE.repStart}–${ROUTINE.repEnd}`, undone: false,
     });
+  },
+});
+
+/** The user's own custom exercises (GET /v1/exercise_templates, custom only), for adding generic exercises. */
+export const customExercises = action({
+  args: { sessionToken: v.string() },
+  handler: async (ctx, { sessionToken }): Promise<{ templateId: string; title: string }[]> => {
+    const userId = await requireUser(ctx, sessionToken);
+    const out: { templateId: string; title: string }[] = [];
+    for (let page = 1; ; page++) {
+      const r = await hevyJson<TemplatePage>(ctx, userId, `/v1/exercise_templates?page=${page}&pageSize=100`);
+      for (const t of r.exercise_templates) if (t.is_custom) out.push({ templateId: t.id, title: t.title });
+      if (page >= r.page_count) break;
+    }
+    return out;
   },
 });

@@ -1,7 +1,29 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 
-export const lift = v.union(v.literal("squat"), v.literal("bench"), v.literal("deadlift"));
+/** Exercise key: "squat" | "bench" | "deadlift" for expert profiles, "t:<templateId>" for generic exercises. Checked by checkKey(). */
+export const lift = v.string();
+
+/** A generic exercise's reference: average angle curves of the user's own good-form clip (derived numbers only). */
+export const reference = v.object({
+  view: v.union(v.literal("side"), v.literal("front")),
+  signal: v.object({
+    point: v.string(),
+    axis: v.union(v.literal("x"), v.literal("y")),
+    startsAt: v.union(v.literal("top"), v.literal("bottom")),
+    prominenceTorsos: v.number(),
+  }),
+  reps: v.number(),
+  angles: v.array(
+    v.object({
+      id: v.string(),
+      label: v.string(),
+      kind: v.union(v.literal("joint"), v.literal("tilt")),
+      mean: v.array(v.union(v.number(), v.null())),
+      tolerance: v.number(),
+    }),
+  ),
+});
 
 /** The logged Hevy set a video shows, read back from Hevy when linked (never taken from the client). */
 export const linkedSet = v.object({
@@ -51,6 +73,16 @@ export default defineSchema({
     ),
     linked: v.optional(linkedSet),
   }).index("by_user_lift", ["userId", "lift"]),
+
+  // Generic exercises a user added, with the reference that judges their sets.
+  exercises: defineTable({
+    userId: v.id("users"),
+    key: v.string(), // "t:<templateId>"
+    templateId: v.string(),
+    title: v.string(),
+    thumbnailUrl: v.union(v.string(), v.null()),
+    reference: v.optional(reference),
+  }).index("by_user_key", ["userId", "key"]),
 
   // Every write to Hevy, after the user approved it on an approval card.
   writes: defineTable({

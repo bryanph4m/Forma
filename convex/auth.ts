@@ -57,9 +57,10 @@ export const disconnect = mutation({
       await ctx.db.delete("tokens", t._id);
     for (const w of await ctx.db.query("writes").withIndex("by_user", (q) => q.eq("userId", id)).collect())
       await ctx.db.delete("writes", w._id);
-    for (const l of ["squat", "bench", "deadlift"] as const)
-      for (const a of await ctx.db.query("analyses").withIndex("by_user_lift", (q) => q.eq("userId", id).eq("lift", l)).collect())
-        await ctx.db.delete("analyses", a._id);
+    for (const a of await ctx.db.query("analyses").withIndex("by_user_lift", (q) => q.eq("userId", id)).collect())
+      await ctx.db.delete("analyses", a._id);
+    for (const e of await ctx.db.query("exercises").withIndex("by_user_key", (q) => q.eq("userId", id)).collect())
+      await ctx.db.delete("exercises", e._id);
     await ctx.db.delete("users", id);
   },
 });

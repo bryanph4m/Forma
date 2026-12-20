@@ -34,7 +34,10 @@ These settle points the plan left open. They override the plan where they differ
   - **Views:** side and front, chosen per profile or by the user.
   - **Submission:** build the framework now, port squat, add bench and deadlift as profiles, and present "any exercise via reference" as the headline with honest accuracy per mode.
   - Hevy's animations are never used as references (Hevy's property, and MediaPipe can't track them).
-- **Bench and deadlift checks are off in the app** until their metrics exist; their cards say so. The Pose lab still counts their reps.
+  - **Step E decisions (Bryan, Dec 20):** reference *curves* (derived angle numbers, a few KB) are stored in Forma's database, so they survive reinstall and work across devices; the reference video and raw landmarks stay on the phone. Users can add any Hevy exercise, custom ones included. The view (side/front) is detected from the reference clip, shown to the user, and can be changed; later sets must use the same view.
+  - Exercise keys: `squat` / `bench` / `deadlift` for expert profiles, `t:<templateId>` for generic exercises.
+- **Bench and deadlift are enabled (Dec 20)** as profiles from the plan's tables. Their pages say the rules are unvalidated drafts until real clips confirm them (`VALIDATED` in `src/analysis/analyze.ts`). The bench touch point and deadlift hips-shoot-up use drift only until the mannequin values exist.
+- **Framework layout (Dec 20):** `src/analysis/profile.ts` (engine), `profiles.ts` (squat, bench, deadlift configs), `generic.ts` (reference engine), `analyze.ts` (dispatch by exercise key); `convex/exercises.ts` (added exercises, references, search); `src/screens/{AddExercise,Reference}.tsx`.
 
 ### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)
 

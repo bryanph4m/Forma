@@ -4,6 +4,10 @@ import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
 import { LIFT_TITLES, type Lift } from "../convex/shared";
 import { faultText } from "./analysis/cues";
+import type { Reference } from "./analysis/generic";
+import { isExerciseKey } from "./exercise";
+import { AddExercise } from "./screens/AddExercise";
+import { RecordReference } from "./screens/Reference";
 import { PoseLab } from "./PoseLab";
 import { Privacy } from "./screens/Privacy";
 import { Check } from "./screens/Check";
@@ -13,7 +17,6 @@ import { Settings } from "./screens/Settings";
 import { formatDate, go, installed, message, setToken, useRoute, useSession } from "./session";
 
 export const LIFTS: Lift[] = ["squat", "bench", "deadlift"];
-const isLift = (s?: string): s is Lift => LIFTS.includes(s as Lift);
 
 export function App() {
   const [screen, arg] = useRoute();
@@ -25,8 +28,10 @@ export function App() {
   else if (screen === "settings") body = <Settings />;
   else if (me === undefined) body = <p className="card muted">Checking Hevy connection…</p>;
   else if (!me) body = <><Install /><Connect /></>;
-  else if (screen === "lift" && isLift(arg)) body = <LiftPage lift={arg} />;
-  else if (screen === "check" && isLift(arg)) body = <Check lift={arg} />;
+  else if (screen === "lift" && isExerciseKey(arg)) body = <LiftPage lift={arg} />;
+  else if (screen === "check" && isExerciseKey(arg)) body = <Check lift={arg} />;
+  else if (screen === "reference" && isExerciseKey(arg)) body = <RecordReference exerciseKey={arg} />;
+  else if (screen === "add") body = <AddExercise />;
   else if (screen === "result" && arg) body = <Result id={arg} />;
   else body = <><Install /><Lifts /></>;
 
@@ -100,28 +105,37 @@ function Lifts() {
     }
   }, [templates, token, refresh]);
 
+  const mine = useQuery(api.exercises.list, token ? { sessionToken: token } : "skip");
   return (
     <section className="lift-cards">
-      {LIFTS.map((lift) => <LiftCard key={lift} lift={lift} thumb={templates?.[lift]?.thumbnailUrl ?? null} />)}
+      {LIFTS.map((lift) => <LiftCard key={lift} exerciseKey={lift} title={LIFT_TITLES[lift]} thumb={templates?.[lift]?.thumbnailUrl ?? null} />)}
+      {mine?.map((e) => (
+        <LiftCard key={e.key} exerciseKey={e.key} title={e.title} thumb={e.thumbnailUrl} reference={(e.reference as Reference | undefined) ?? null} generic />
+      ))}
+      <button className="card lift-card add" onClick={() => go("add")}>
+        <span className="thumb plus">+</span>
+        <span><b>Add an exercise</b><span className="muted">Any Hevy exercise, judged against a reference clip of your best form</span></span>
+      </button>
     </section>
   );
 }
 
-function LiftCard({ lift, thumb }: { lift: Lift; thumb: string | null }) {
+function LiftCard(p: { exerciseKey: string; title: string; thumb: string | null; reference?: Reference | null; generic?: boolean }) {
   const { token } = useSession();
-  const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");
+  const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift: p.exerciseKey } : "skip");
   const last = checks?.[0];
   const finding = last && last.breakdownRep !== null ? last.reps[last.breakdownRep].findings[0] : null;
+  const line = p.generic && !p.reference
+    ? "Record a reference to start"
+    : !last
+      ? "No checks yet"
+      : `${formatDate(last._creationTime)} · ${finding ? `rep ${last.breakdownRep! + 1}: ${faultText(p.exerciseKey, finding, { reference: p.reference, values: last.reps[last.breakdownRep!].values })}` : "no breakdown"}`;
   return (
-    <button className="card lift-card" onClick={() => go(`lift/${lift}`)}>
-      {thumb ? <img src={thumb} alt="" width={64} height={64} /> : <span className="thumb" />}
+    <button className="card lift-card" onClick={() => go(`lift/${p.exerciseKey}`)}>
+      {p.thumb ? <img src={p.thumb} alt="" width={64} height={64} /> : <span className="thumb" />}
       <span>
-        <b>{LIFT_TITLES[lift]}</b>
-        <span className="muted">
-          {!last
-              ? "No checks yet"
-              : `${formatDate(last._creationTime)} · ${finding ? `rep ${last.breakdownRep! + 1}: ${faultText(lift, finding)}` : "no breakdown"}`}
-        </span>
+        <b>{p.title}</b>
+        <span className="muted">{line}</span>
       </span>
     </button>
   );

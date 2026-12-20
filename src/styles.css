@@ -84,3 +84,5 @@ code { font-size: 0.85em; }
 .privacy ul { padding-left: 1.2rem; display: grid; gap: 0.4rem; }
 .privacy .table td { vertical-align: top; }
 .build { font-size: 0.75rem; opacity: 0.7; margin-top: 0.3rem; }
+.lift-card .plus { display: grid; place-items: center; font-size: 2rem; color: #0f1115; background: var(--accent); }
+.search { width: 100%; box-sizing: border-box; padding: 0.6rem; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }

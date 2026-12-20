@@ -1,12 +1,13 @@
 // Privacy notice (required by Hevy's developer terms). Keep it in step with what the code does.
 
-const UPDATED = "December 20, 2026";
+const UPDATED = "December 20, 2026 (added exercises and references)";
 const REPO = "https://github.com/bryanph4m/Forma";
 
 const STORED: [string, string, string][] = [
   ["Your videos", "On your phone only, in Forma's private storage. Kept only when Forma runs from your Home Screen.", "You delete the check, disconnect, or remove Forma from your Home Screen"],
   ["Body-point positions from each video (pose landmarks)", "On your phone only, next to the video", "Deleted with the video"],
   ["Results for each rep: measurements, pass or fail, which rep broke down, which side you filmed from, the video's file name", "Forma's database (Convex)", "You delete the check or disconnect"],
+  ["Exercises you add, and each one's reference: the average joint angles through a rep from the reference clip you recorded (not the clip itself)", "Forma's database", "You remove the exercise or disconnect"],
   ["The Hevy set you link: workout ID, title and date, weight, reps, RPE, set type", "Forma's database", "You unlink it, delete the check, or disconnect"],
   ["Your Hevy user ID and username", "Forma's database", "You disconnect"],
   ["Access tokens for your Hevy account (encrypted)", "Forma's database", "You disconnect, or Hevy stops accepting them"],
@@ -39,7 +40,7 @@ export function Privacy() {
 
       <h3>Why</h3>
       <p>
-        To show your form checks, compare a set with your own logged weight, reps and RPE, chart when your form breaks down
+        To show your form checks, judge exercises you add against your own reference, compare a set with your own logged weight, reps and RPE, chart when your form breaks down
         against your own past sets, and add notes or routines to Hevy when you ask it to. Forma never combines your data with
         other people's, and doesn't benchmark you against anyone else.
       </p>

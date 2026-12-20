@@ -9,6 +9,10 @@ export const LIFT_TITLES: Record<Lift, string> = {
   deadlift: "Deadlift (Barbell)",
 };
 
+export const isLift = (key: string): key is Lift => Object.hasOwn(LIFT_TITLES, key);
+export const EXERCISE_KEY = /^(squat|bench|deadlift|t:[A-Za-z0-9-]{1,64})$/;
+export const templateKey = (templateId: string) => `t:${templateId}`;
+
 /** What a corrective routine contains: the approval card shows exactly this. */
 export const ROUTINE = { sets: 3, repStart: 6, repEnd: 8, restSeconds: 120 } as const;
 

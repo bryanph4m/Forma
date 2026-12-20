@@ -62,18 +62,29 @@ export function cameraCheck(
   if (size < MIN_SIZE)
     problems.push({ code: "too_small", message: "You're small in the frame. Move the camera closer, 3 to 4 m away, with your whole body still in view." });
 
-  const ratio = median(
-    found.map((f) => {
-      const p = (i: number) => ({ x: f[i * 4] * aspect, y: f[i * 4 + 1] });
-      const ls = p(11), rs = p(12), lh = p(23), rh = p(24);
-      const torso = Math.hypot((ls.x + rs.x - lh.x - rh.x) / 2, (ls.y + rs.y - lh.y - rh.y) / 2);
-      return Math.hypot(ls.x - rs.x, ls.y - rs.y) / torso;
-    }),
-  );
+  const ratio = shoulderRatio(found, aspect);
   if (setup.view === "side" && ratio >= MAX_SHOULDER_RATIO)
     problems.push({ code: "not_side", message: "This looks like a front or angled view. Put the camera directly to your side, square to the way you face." });
   if (setup.view === "front" && ratio < MIN_FRONT_RATIO)
     problems.push({ code: "not_front", message: "This looks like a side or angled view. Face the camera square on." });
 
   return { ok: problems.length === 0, problems };
+}
+
+/** Median shoulder width ÷ shoulder-to-hip length: small side-on, large facing the camera. */
+function shoulderRatio(frames: number[][], aspect: number) {
+  return median(
+    frames.map((f) => {
+      const p = (i: number) => ({ x: f[i * 4] * aspect, y: f[i * 4 + 1] });
+      const ls = p(11), rs = p(12), lh = p(23), rh = p(24);
+      const torso = Math.hypot((ls.x + rs.x - lh.x - rh.x) / 2, (ls.y + rs.y - lh.y - rh.y) / 2);
+      return Math.hypot(ls.x - rs.x, ls.y - rs.y) / torso;
+    }),
+  );
+}
+
+/** Which view a clip was filmed from, or null for an angled view that is neither. */
+export function detectView(run: Pick<PoseRun, "width" | "height" | "frames">): View | null {
+  const r = shoulderRatio(run.frames.filter((f): f is number[] => !!f), run.width / run.height);
+  return r < MAX_SHOULDER_RATIO ? "side" : r >= MIN_FRONT_RATIO ? "front" : null;
 }
