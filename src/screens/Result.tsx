@@ -1,13 +1,15 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { formatWeight, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "../../convex/shared";
 import { CANT_SEE } from "../analysis/analyze";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
 import { CUES, faultText, formatMetric } from "../analysis/cues";
-import { formatDate, go, message, useSession } from "../session";
+import { loadClip, removeClip, type Clip } from "../clips";
+import { formatDate, go, installed, message, useSession } from "../session";
+import { Replay } from "./Replay";
 
 type Analysis = Doc<"analyses">;
 type Units = "kg" | "lb";
@@ -17,6 +19,8 @@ export function Result({ id }: { id: string }) {
   const a = useQuery(api.analyses.get, token ? { sessionToken: token, id } : "skip");
   const remove = useMutation(api.analyses.remove);
   const [picked, setPicked] = useState<number>();
+  const [clip, setClip] = useState<Clip | null>();
+  useEffect(() => { loadClip(id).then(setClip); }, [id]);
 
   if (a === undefined) return <p className="card muted">Loading…</p>;
   if (a === null) return <p className="card">This check doesn't exist or belongs to another account.</p>;
@@ -38,6 +42,14 @@ export function Result({ id }: { id: string }) {
               : <>Forma couldn't assess any of the {a.reps.length} reps. Check the camera setup.</>}
         </p>
 
+        {clip ? <Replay lift={a.lift} clip={clip} stored={a.reps} sel={sel} /> : clip === null && (
+          <p className="muted">
+            {installed()
+              ? "The video for this check isn't on this phone."
+              : "Videos are kept only when Forma runs from your Home Screen, because Safari deletes a website's files after 7 days."}
+          </p>
+        )}
+
         <div className="rep-strip" role="tablist">
           {a.reps.map((r, i) => (
             <button key={i} role="tab" aria-selected={i === sel} className={`chip ${r.status} ${i === sel ? "on" : ""}`} onClick={() => setPicked(i)}>
@@ -56,7 +68,7 @@ export function Result({ id }: { id: string }) {
       <HevyPanel a={a} units={units} />
 
       <p className="row">
-        <button className="secondary" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); go(`lift/${a.lift}`); }}>
+        <button className="secondary" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); await removeClip(a._id); go(`lift/${a.lift}`); }}>
           Delete this check
         </button>
       </p>

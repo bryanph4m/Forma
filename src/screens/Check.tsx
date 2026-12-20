@@ -4,8 +4,9 @@ import { api } from "../../convex/_generated/api";
 import { LIFT_TITLES, type Lift } from "../../convex/shared";
 import { analyze } from "../analysis/analyze";
 import type { CameraProblem } from "../analysis/camera";
+import { keepClip } from "../clips";
 import { runPose } from "../pose";
-import { go, message, useSession } from "../session";
+import { go, installed, message, useSession } from "../session";
 
 /** Pick or film a set, process it on the phone, check the camera setup, save the per-rep results. */
 export function Check({ lift }: { lift: Lift }) {
@@ -39,6 +40,7 @@ export function Check({ lift }: { lift: Lift }) {
       if (!a.camera.ok) return setProblems(a.camera.problems);
       if (!a.reps.length || !a.stored) return setError("No reps found. Film the whole set from the side, starting before the first rep.");
       const id = await save({ sessionToken: token!, lift, clip: file!.name, side: a.track.side, breakdownRep: a.breakdownRep, reps: a.stored });
+      await keepClip(id, file!, run).catch(() => {}); // the result is saved either way; the video is a bonus
       go(`result/${id}`);
     } catch (e) {
       setError(message(e));
@@ -55,6 +57,9 @@ export function Check({ lift }: { lift: Lift }) {
     <section className="card">
       <h2>Check {LIFT_TITLES[lift]}</h2>
       <p className="muted">Pick a video of one set (60 s or less) or film one. It's processed on this phone and the video never leaves it.</p>
+      {!installed() && (
+        <p className="warn">Forma isn't on your Home Screen, so this video won't be kept for replay later. The results are still saved.</p>
+      )}
       <input type="file" accept="video/*" disabled={!!progress} onChange={(e) => setFile(e.target.files?.[0])} />
       {url && (
         <div className="stage">

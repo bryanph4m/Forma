@@ -10,13 +10,10 @@ import { Check } from "./screens/Check";
 import { LiftPage } from "./screens/Lift";
 import { Result } from "./screens/Result";
 import { Settings } from "./screens/Settings";
-import { formatDate, go, message, setToken, useRoute, useSession } from "./session";
+import { formatDate, go, installed, message, setToken, useRoute, useSession } from "./session";
 
 export const LIFTS: Lift[] = ["squat", "bench", "deadlift"];
 const isLift = (s?: string): s is Lift => LIFTS.includes(s as Lift);
-
-export const installed = () =>
-  matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
 
 export function App() {
   const [screen, arg] = useRoute();

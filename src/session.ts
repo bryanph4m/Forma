@@ -40,5 +40,9 @@ export const go = (path: string) => (location.hash = `#/${path}`);
 export const message = (e: unknown) =>
   (e as { data?: unknown }).data ? String((e as { data: unknown }).data) : e instanceof Error ? e.message : String(e);
 
-export const formatDate = (iso: string | number) =>
+/** Running from the Home Screen, where Safari's 7-day storage deletion doesn't apply. */
+export const installed = () =>
+  matchMedia("(display-mode: standalone)").matches || (navigator as { standalone?: boolean }).standalone === true;
+
+export const formatDate =(iso: string | number) =>
   new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });

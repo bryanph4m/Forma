@@ -74,3 +74,9 @@ blockquote { margin: 0.5rem 0; padding: 0.6rem 0.8rem; border-left: 3px solid va
 .workout { padding: 0.5rem 0; border-bottom: 1px solid var(--line); }
 .workout .row { margin: 0.4rem 0 0; }
 code { font-size: 0.85em; }
+/* The stage shrinks to the video, so the overlay canvas covers exactly the picture (no letterboxing). */
+.stage { width: fit-content; max-width: 100%; margin-inline: auto; }
+.stage video { width: auto; max-width: 100%; max-height: 70vh; }
+.controls { margin: 0.5rem 0; }
+.controls button { min-width: 44px; padding: 0.5rem 0.7rem; }
+.controls label { display: flex; gap: 0.35rem; align-items: center; min-height: 44px; }

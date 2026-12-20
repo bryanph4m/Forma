@@ -2,6 +2,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { LIFT_TITLES } from "../../convex/shared";
+import { clearClips } from "../clips";
 import { formatDate, go, message, setToken, useSession } from "../session";
 
 const SCOPES = [
@@ -83,10 +84,11 @@ export function Settings() {
 
       <section className="card">
         <h2>Disconnect and delete</h2>
-        <p>Removes your Hevy connection and every check, link and change log Forma keeps for you. Notes and routines already in Hevy stay there.</p>
+        <p>Removes your Hevy connection, every check, link and change log Forma keeps for you, and the videos stored on this phone. Notes and routines already in Hevy stay there.</p>
         <button className={confirming ? "" : "secondary"} onClick={async () => {
           if (!confirming) return setConfirming(true);
           await disconnect({ sessionToken: token! });
+          await clearClips();
           setToken(null);
           go("");
         }}>{confirming ? "Tap again to delete everything" : "Disconnect and delete"}</button>
