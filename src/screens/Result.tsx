@@ -2,7 +2,7 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { useState } from "react";
 import { api } from "../../convex/_generated/api";
-import type { Doc, Id } from "../../convex/_generated/dataModel";
+import type { Doc } from "../../convex/_generated/dataModel";
 import { formatWeight, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "../../convex/shared";
 import { CANT_SEE } from "../analysis/analyze";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
@@ -227,12 +227,12 @@ function PinCard({ a, units }: { a: Analysis; units: Units }) {
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const pin = useAction(api.hevy.pinNote);
   const undo = useAction(api.hevy.undo);
-  const [done, setDone] = useState<Id<"writes">>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const text = noteText(a, units);
+  // State comes from Forma's write log, so it survives closing the app.
   const active = writes?.find((w) => w.kind === "pinned_note" && w.lift === a.lift && !w.undone);
-  const mine = done && writes?.find((w) => w._id === done);
+  const pinned = active?.content === text;
 
   const act = (fn: () => Promise<unknown>) => async () => {
     setBusy(true);
@@ -246,16 +246,18 @@ function PinCard({ a, units }: { a: Analysis; units: Units }) {
       <blockquote>{text}</blockquote>
       <p className="muted">
         Where: pinned to {LIFT_TITLES[a.lift]} in Hevy, shown every time you log it.
-        {active && !mine ? " Replaces the text of Forma's current note there." : ""} You can undo this from Forma.
+        {active && !pinned ? " Replaces the text of Forma's current note there." : ""} You can undo this from Forma.
       </p>
-      {mine && !mine.undone ? (
+      {writes === undefined ? null : pinned ? (
         <div className="row">
-          <span>✓ Added to Hevy.</span>
-          <button className="secondary" disabled={busy} onClick={act(() => undo({ sessionToken: token!, writeId: mine._id }))}>Undo</button>
+          <span>✓ Pinned in Hevy.</span>
+          <button className="secondary" disabled={busy} onClick={act(() => undo({ sessionToken: token!, writeId: active!._id }))}>
+            {busy ? "Undoing…" : active!.createdNote ? "Undo (remove the note)" : "Undo (put back the previous text)"}
+          </button>
         </div>
       ) : (
-        <button disabled={busy} onClick={act(async () => setDone(await pin({ sessionToken: token!, lift: a.lift, content: text })))}>
-          {busy ? "Adding…" : mine?.undone ? "Undone. Add again" : "Add to Hevy"}
+        <button disabled={busy} onClick={act(() => pin({ sessionToken: token!, lift: a.lift, content: text }))}>
+          {busy ? "Adding…" : "Add to Hevy"}
         </button>
       )}
       {error && <p className="error">{error}</p>}

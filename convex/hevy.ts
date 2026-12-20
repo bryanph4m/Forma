@@ -355,6 +355,8 @@ export const pinNote = action({
       );
       previous = notes.pinned_notes.find((n) => n.id === active.hevyId)?.content;
     }
+    // Already pinned with this exact text: writing again would log a no-op change whose undo changes nothing.
+    if (active && previous === content) return active._id;
 
     let hevyId: string;
     if (active && previous !== undefined) {
