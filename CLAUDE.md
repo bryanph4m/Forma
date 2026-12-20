@@ -36,6 +36,15 @@ These settle points the plan left open. They override the plan where they differ
   - Hevy's animations are never used as references (Hevy's property, and MediaPipe can't track them).
   - **Step E decisions (Bryan, Dec 20):** reference *curves* (derived angle numbers, a few KB) are stored in Forma's database, so they survive reinstall and work across devices; the reference video and raw landmarks stay on the phone. Users can add any Hevy exercise, custom ones included. The view (side/front) is detected from the reference clip, shown to the user, and can be changed; later sets must use the same view.
   - Exercise keys: `squat` / `bench` / `deadlift` for expert profiles, `t:<templateId>` for generic exercises.
+  - **Built-in references (Bryan, Dec 20). Hevy's official exercises come with Forma's references; only custom exercises require a user reference.** Approach: hybrid.
+    - About 20 hand-written movement-pattern references (keyframe angles per joint plus tolerance) cover most built-ins.
+    - References Bryan films replace patterns for the most common exercises (admin-only save, gated by the Convex env var `ADMIN_HEVY_USER_IDS`).
+    - Users *may* replace a built-in exercise's reference with their own clip.
+    - Resolution: user override → Forma filmed → pattern → none ("no reference yet; record your own").
+    - Cardio, holds, stretches and unclassifiable exercises get no pattern.
+    - **Patterns are rule-based (Bryan, Dec 20)**, in `src/analysis/patterns.ts`: lenient named checks (range of motion, parts that should stay still, drift from rep 1), not ideal curves. Hand-drawn squat curves failed a real squat by 30–40° (knee 53° real vs 80° drawn). The squat pattern on IMG_8490 finds 5 reps and flags only depth, which matches the ground truth.
+    - Coverage: 233 of 451 built-ins (52%) map to one of 26 patterns via `classify(title)`. Not yet covered: calf raises, shrugs, flyes, kickbacks, upright rows, sit-ups, leg press.
+    - Admin: `ADMIN_HEVY_USER_IDS` is set to Bryan's Hevy user id on the dev deployment.
 - **Bench and deadlift are enabled (Dec 20)** as profiles from the plan's tables. Their pages say the rules are unvalidated drafts until real clips confirm them (`VALIDATED` in `src/analysis/analyze.ts`). The bench touch point and deadlift hips-shoot-up use drift only until the mannequin values exist.
 - **Framework layout (Dec 20):** `src/analysis/profile.ts` (engine), `profiles.ts` (squat, bench, deadlift configs), `generic.ts` (reference engine), `analyze.ts` (dispatch by exercise key); `convex/exercises.ts` (added exercises, references, search); `src/screens/{AddExercise,Reference}.tsx`.
 

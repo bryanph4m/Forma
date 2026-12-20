@@ -81,8 +81,15 @@ export default defineSchema({
     templateId: v.string(),
     title: v.string(),
     thumbnailUrl: v.union(v.string(), v.null()),
-    reference: v.optional(reference),
+    custom: v.optional(v.boolean()), // the user's own Hevy exercise: needs their reference
+    reference: v.optional(reference), // built-ins: the user's optional override of Forma's reference
   }).index("by_user_key", ["userId", "key"]),
+
+  // Forma's filmed references for Hevy's built-in exercises (from Bryan's own clips; replace patterns).
+  builtinReferences: defineTable({
+    templateId: v.string(),
+    reference,
+  }).index("by_template", ["templateId"]),
 
   // Every write to Hevy, after the user approved it on an approval card.
   writes: defineTable({

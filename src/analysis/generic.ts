@@ -75,8 +75,15 @@ export function detectSignal(t: Track): GenericSignal | null {
   return best?.s ?? null;
 }
 
+/** prominenceTorsos 0 = adaptive: 40% of this set's own range of motion (used by authored patterns). */
 export function genericReps(t: Track, s: GenericSignal): Rep[] {
-  return segmentReps(signalOf(t, s.point, s.axis), t.fps, { minProminence: s.prominenceTorsos * t.lengths.torso, startsAt: s.startsAt });
+  const sig = signalOf(t, s.point, s.axis);
+  let minProminence = s.prominenceTorsos * t.lengths.torso;
+  if (!(s.prominenceTorsos > 0)) {
+    const vals = sig.filter((v): v is number => v !== null).sort((a, b) => a - b);
+    minProminence = vals.length ? PROMINENCE_SHARE * (vals[Math.floor(vals.length * 0.95)] - vals[Math.floor(vals.length * 0.05)]) : Infinity;
+  }
+  return segmentReps(sig, t.fps, { minProminence, startsAt: s.startsAt });
 }
 
 // ---------- Curves on a common rep timeline ----------

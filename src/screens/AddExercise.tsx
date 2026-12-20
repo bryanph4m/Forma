@@ -33,8 +33,9 @@ export function AddExercise() {
     const lift = (Object.entries(LIFT_TITLES) as [Lift, string][]).find(([, t]) => t === o.title)?.[0];
     if (lift) return go(`lift/${lift}`);
     try {
-      const key = await add({ sessionToken: token!, templateId: o.templateId, title: o.title, thumbnailUrl: o.thumbnailUrl });
-      go(`reference/${key}`);
+      const key = await add({ sessionToken: token!, templateId: o.templateId, title: o.title, thumbnailUrl: o.thumbnailUrl, custom: !!o.custom });
+      // Custom exercises need the user's reference; Hevy's own come with Forma's.
+      go(o.custom ? `reference/${key}` : `lift/${key}`);
     } catch (e) {
       setError(message(e));
     }
@@ -44,8 +45,7 @@ export function AddExercise() {
     <section className="card">
       <h2>Add an exercise</h2>
       <p className="muted">
-        Forma judges any exercise against a reference: a short clip of your own best form, which you record next.
-        Your custom Hevy exercises are included.
+        Hevy's exercises come with Forma's reference. For your custom exercises, you record a short clip of your own best form.
       </p>
       <input className="search" type="search" placeholder="Search exercises, e.g. lateral raise" value={q} autoFocus
         onChange={(e) => setQ(e.target.value)} />

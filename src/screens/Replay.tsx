@@ -4,7 +4,7 @@ import type { Doc } from "../../convex/_generated/dataModel";
 import { analyze } from "../analysis/analyze";
 import { formatMetric, metricDef } from "../analysis/cues";
 import { angleSet, type Reference } from "../analysis/generic";
-import { jointsOf, measurePoints, type PointRef } from "../analysis/profile";
+import { jointsOf, measurePoints, type PointRef, type Profile } from "../analysis/profile";
 import { ghostFrame, landmarksAt, type Landmark } from "../analysis/replay";
 import { INDEX } from "../analysis/track";
 import { exportClip, type Clip } from "../clips";
@@ -17,9 +17,9 @@ const VIS = 0.5;
 const SKELETON = "#7cf", FAIL = "#ff6b6b", GHOST = "rgba(255,255,255,0.35)", REF = "rgba(255,212,121,0.8)";
 const SPEEDS = [0.25, 0.5, 1];
 
-type Props = { lift: string; reference: Reference | null; clip: Clip; stored: Doc<"analyses">["reps"]; sel: number };
+type Props = { lift: string; profile: Profile | null; reference: Reference | null; clip: Clip; stored: Doc<"analyses">["reps"]; sel: number };
 
-export function Replay({ lift, reference, clip, stored, sel }: Props) {
+export function Replay({ lift, profile, reference, clip, stored, sel }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [speed, setSpeed] = useState(0.5);
@@ -31,12 +31,12 @@ export function Replay({ lift, reference, clip, stored, sel }: Props) {
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
 
   const { run } = clip;
-  const { track, reps } = useMemo(() => analyze(run, lift, reference), [run, lift, reference]); // rep frame ranges, recomputed on the phone
+  const { track, reps } = useMemo(() => analyze(run, { profile, reference }), [run, profile, reference]); // rep frame ranges, recomputed on the phone
 
   /** The points behind a failed metric: an expert metric's measure, or a generic angle. */
   const pointsOf = (metric: string): PointRef[] => {
     if (metric.startsWith("dev:")) return angleSet(reference?.view ?? "side").find((a) => a.id === metric.slice(4))?.pts ?? [];
-    const m = metricDef(lift, metric);
+    const m = metricDef(profile, metric);
     return m ? measurePoints(m.measure) : [];
   };
   const rep = reps[sel];
@@ -121,7 +121,7 @@ export function Replay({ lift, reference, clip, stored, sel }: Props) {
           }
           if (joints[0]) {
             const [x, y] = at(joints[0]);
-            const label = formatMetric(lift, finding.metric, finding.value);
+            const label = formatMetric(profile, finding.metric, finding.value);
             ctx.lineWidth = lw * 1.5;
             ctx.strokeStyle = "rgba(0,0,0,0.7)";
             ctx.strokeText(label, x + lw * 4, y - lw * 3);
@@ -142,7 +142,7 @@ export function Replay({ lift, reference, clip, stored, sel }: Props) {
       el.removeEventListener("seeked", paint);
       el.removeEventListener("loadeddata", paint);
     };
-  }, [run, reps, rep, sel, stored, ghost, loop, lift, idx, reference]);
+  }, [run, reps, rep, sel, stored, ghost, loop, lift, idx, reference, profile]);
 
   const step = (d: number) => {
     const el = video.current!;

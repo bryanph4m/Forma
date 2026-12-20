@@ -23,7 +23,8 @@ export type Measure =
 export type Window = "rep" | "descent" | "ascent" | { untilAbove: [PointRef, PointRef] };
 
 export type Unit = "°" | "×" | "shins" | "upper arms" | "torsos";
-export type Cue = { fault: string; cue: string; accessory: string; filming: string };
+/** accessory is optional: only expert profiles name one (and only they offer a corrective routine). */
+export type Cue = { fault: string; cue: string; accessory?: string; filming: string };
 
 export type MetricDef = {
   id: string;
@@ -34,7 +35,7 @@ export type MetricDef = {
   at?: "start" | "turn" | "end";
   /** Or a window, reduced to one number. */
   over?: Window;
-  reduce?: "max" | "min" | "change";
+  reduce?: "max" | "min" | "change" | "range";
   /** Per frame, measure minus its value at the window's start. */
   relative?: boolean;
   /** Per frame, absolute value (distance either way). */
@@ -46,7 +47,8 @@ export type MetricDef = {
   faultLow?: string;
 };
 
-export type Signal = { point: PointRef; axis: "x" | "y"; startsAt: "top" | "bottom" };
+/** adaptive: a turning point needs 40% of the set's own range (patterns), instead of 0.25 shin lengths. */
+export type Signal = { point: PointRef; axis: "x" | "y"; startsAt: "top" | "bottom"; adaptive?: boolean };
 
 export type Profile = {
   id: string;
@@ -156,7 +158,10 @@ export function evaluate(t: Track, r: Rep, d: MetricDef): number | null {
     vals.push(d.abs ? Math.abs(rel) : rel);
   }
   if (!vals.length) return null;
-  return d.reduce === "min" ? Math.min(...vals) : d.reduce === "change" ? vals[vals.length - 1] - vals[0] : Math.max(...vals);
+  if (d.reduce === "min") return Math.min(...vals);
+  if (d.reduce === "change") return vals[vals.length - 1] - vals[0];
+  if (d.reduce === "range") return Math.max(...vals) - Math.min(...vals);
+  return Math.max(...vals);
 }
 
 /** What the camera check needs: the profile's joints plus the plan's ankles and wrists. */
@@ -171,11 +176,13 @@ export const rulesOf = (p: Profile): Rule[] => p.metrics.map((m) => ({ metric: m
 /** Reps from the profile's signal: 0.25 shin lengths of prominence, as in the plan. */
 export function profileReps(t: Track, p: Profile): Rep[] {
   const s = p.signal;
-  return segmentReps(
-    t.pts.hip.map((_, i) => point(t, s.point, i)?.[s.axis] ?? null),
-    t.fps,
-    { minProminence: MIN_PROMINENCE_SHINS * t.lengths.shin, startsAt: s.startsAt },
-  );
+  const sig = t.pts.hip.map((_, i) => point(t, s.point, i)?.[s.axis] ?? null);
+  let minProminence = MIN_PROMINENCE_SHINS * t.lengths.shin;
+  if (s.adaptive) {
+    const vals = sig.filter((v): v is number => v !== null).sort((a, b) => a - b);
+    minProminence = vals.length ? 0.4 * (vals[Math.floor(vals.length * 0.95)] - vals[Math.floor(vals.length * 0.05)]) : Infinity;
+  }
+  return segmentReps(sig, t.fps, { minProminence, startsAt: s.startsAt });
 }
 
 export function profileMetrics(t: Track, reps: Rep[], p: Profile): RepInput[] {

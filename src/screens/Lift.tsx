@@ -4,7 +4,7 @@ import { api } from "../../convex/_generated/api";
 import { formatWeight, isLift } from "../../convex/shared";
 import { VALIDATED } from "../analysis/analyze";
 import { faultText } from "../analysis/cues";
-import { useExercise } from "../exercise";
+import { judgeLine, useExercise } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
 
 /** Any exercise: an expert profile (squat, bench, deadlift) or a generic one judged against its reference. */
@@ -13,6 +13,7 @@ export function LiftPage({ lift }: { lift: string }) {
   const ex = useExercise(lift);
   const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");
   const remove = useMutation(api.exercises.remove);
+  const clearOwn = useMutation(api.exercises.clearReference);
   const [confirming, setConfirming] = useState(false);
 
   if (ex === undefined) return <p className="card muted">Loading…</p>;
@@ -27,13 +28,16 @@ export function LiftPage({ lift }: { lift: string }) {
         {isLift(lift) && !VALIDATED[lift] && (
           <p className="warn">These rules are drafts from Forma's plan and haven't been checked against real clips yet. Treat results as experimental.</p>
         )}
-        {ex.reference && <p>Judged against your reference ({ex.reference.reps} reps, {ex.reference.view} view).</p>}
+        {ex.source !== "expert" && <p className={ex.source === "pattern" ? "warn" : undefined}>{judgeLine(ex)}</p>}
         <div className="row">
           {ready && <button onClick={() => go(`check/${lift}`)}>Check form</button>}
-          {!ex.profile && (
+          {ex.source !== "expert" && (
             <button className={ready ? "secondary" : ""} onClick={() => go(`reference/${lift}`)}>
-              {ex.reference ? "Re-record reference" : "Record reference"}
+              {ex.hasOwn ? "Re-record my reference" : ex.custom || !ready ? "Record reference" : "Use my own reference"}
             </button>
+          )}
+          {ex.hasOwn && !ex.custom && (
+            <button className="secondary" onClick={() => clearOwn({ sessionToken: token!, key: lift })}>Go back to Forma's reference</button>
           )}
         </div>
       </section>
@@ -50,7 +54,7 @@ export function LiftPage({ lift }: { lift: string }) {
                 <li key={c._id}>
                   <a href={`#/result/${c._id}`}>
                     <b>{formatDate(c._creationTime)}</b> · {c.reps.length} reps ·{" "}
-                    {f ? `breakdown at rep ${c.breakdownRep! + 1}: ${faultText(lift, f, { reference: ex.reference, values: c.reps[c.breakdownRep!].values })}` : c.reps.some((r) => r.status === "pass") ? "no breakdown" : "couldn't assess"}
+                    {f ? `breakdown at rep ${c.breakdownRep! + 1}: ${faultText(ex.profile, f, { reference: ex.reference, values: c.reps[c.breakdownRep!].values })}` : c.reps.some((r) => r.status === "pass") ? "no breakdown" : "couldn't assess"}
                     {c.linked ? "" : " · not linked"}
                   </a>
                 </li>

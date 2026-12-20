@@ -37,7 +37,7 @@ export function Check({ lift }: { lift: string }) {
       const run = await runPose(video.current!, { clip: file!.name, model: "lite", delegate: "CPU", fps: 15 }, (done, total) =>
         setProgress({ done, total, started }),
       );
-      const a = analyze(run, lift, ex?.reference);
+      const a = analyze(run, { profile: ex?.profile ?? null, reference: ex?.reference ?? null });
       if (!a.camera.ok) return setProblems(a.camera.problems);
       if (!a.reps.length) return setError("No reps found. Film the whole set from the side, starting before the first rep.");
       const id = await save({ sessionToken: token!, lift, clip: file!.name, side: a.track.side, breakdownRep: a.breakdownRep, reps: a.stored });

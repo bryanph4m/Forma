@@ -1,4 +1,4 @@
-import { useMutation } from "convex/react";
+import { useMutation, useQuery } from "convex/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { isLift } from "../../convex/shared";
@@ -15,6 +15,8 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
   const { token } = useSession();
   const ex = useExercise(exerciseKey);
   const save = useMutation(api.exercises.saveReference);
+  const saveBuiltin = useMutation(api.exercises.saveBuiltin);
+  const admin = useQuery(api.exercises.amAdmin, token ? { sessionToken: token } : "skip");
   const video = useRef<HTMLVideoElement>(null);
   const [url, setUrl] = useState<string>();
   const [file, setFile] = useState<File>();
@@ -62,11 +64,16 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
   const ref = built && !("error" in built.reference) ? built.reference : null;
   return (
     <section className="card">
-      <h2>Reference for {ex.title}</h2>
+      <h2>{ex.custom ? "Reference" : "Your own reference"} for {ex.title}</h2>
       <p>
         Film 2 to 5 reps of your best form, from the side or the front, whole body in frame. Forma learns your joint angles
         through each rep and judges later sets against them. The video stays on this phone; only the angle curves are saved.
       </p>
+      {!ex.custom && (
+        <p className="muted">
+          {ex.source === "yours" ? "This replaces your current reference." : "Optional: Forma already has a reference for this exercise. Yours replaces it for your checks only, and you can go back to Forma's at any time."}
+        </p>
+      )}
       <input type="file" accept="video/*" disabled={!!progress} onChange={(e) => setFile(e.target.files?.[0])} />
       {url && <div className="stage"><video ref={video} src={url} playsInline muted preload="auto" controls={!progress} /></div>}
       {url && !progress && !run && <div className="row"><button onClick={process}>Analyze reference</button></div>}
@@ -95,7 +102,15 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
                   await save({ sessionToken: token!, key: exerciseKey, reference: ref });
                   go(`lift/${exerciseKey}`);
                 } catch (e) { setError(message(e)); }
-              }}>{ex.reference ? "Replace reference" : "Save reference"}</button>
+              }}>{ex.hasOwn ? "Replace my reference" : "Save as my reference"}</button>
+              {admin && !ex.custom && ex.templateId && (
+                <button className="secondary" onClick={async () => {
+                  try {
+                    await saveBuiltin({ sessionToken: token!, templateId: ex.templateId!, reference: ref });
+                    go(`lift/${exerciseKey}`);
+                  } catch (e) { setError(message(e)); }
+                }}>Save as Forma's reference for everyone</button>
+              )}
             </>
           )}
         </>

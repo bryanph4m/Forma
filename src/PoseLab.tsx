@@ -10,7 +10,7 @@ import { message } from "./session";
 
 /** Testing readout: camera check, reps, and squat rep results, without saving anything. */
 function analyze(run: PoseRun, lift: Lift) {
-  const a = runAnalysis(run, lift);
+  const a = runAnalysis(run, { profile: PROFILES[lift], reference: null });
   return { reps: a.reps, camera: a.camera, squat: a.stored ? { reps: a.stored, breakdownRep: a.breakdownRep } : null };
 }
 
@@ -182,7 +182,7 @@ export function PoseLab() {
                     {result.squat.reps.map((r, i) => (
                       <div key={i}>
                         Rep {i + 1}: {r.status === "pass" ? "✅ pass" : r.status === "fail" ? "❌" : "❔ can't assess"}
-                        {r.findings.map((f) => ` ${f.metric} ${fmt(lift, f.metric, f.value)} (${f.reason === "limit" ? "limit" : "vs rep " + (f.baselineRep! + 1)} ${fmt(lift, f.metric, f.bound)})`).join(";")}
+                        {r.findings.map((f) => ` ${f.metric} ${fmt(PROFILES[lift], f.metric, f.value)} (${f.reason === "limit" ? "limit" : "vs rep " + (f.baselineRep! + 1)} ${fmt(PROFILES[lift], f.metric, f.bound)})`).join(";")}
                         {i === result.squat!.breakdownRep && " ← breakdown"}
                       </div>
                     ))}

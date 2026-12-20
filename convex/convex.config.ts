@@ -8,6 +8,7 @@ const app = defineApp({
     HEVY_CLIENT_ID: v.optional(v.string()),
     HEVY_CLIENT_SECRET: v.optional(v.string()),
     APP_URL: v.optional(v.string()), // the deployed app, linked from the callback page
+    ADMIN_HEVY_USER_IDS: v.optional(v.string()), // comma-separated Hevy user ids allowed to save Forma's built-in references
   },
 });
 

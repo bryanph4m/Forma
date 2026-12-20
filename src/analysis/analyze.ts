@@ -1,13 +1,12 @@
-import { isLift, type Lift } from "../../convex/shared";
+import type { Lift } from "../../convex/shared";
 import type { PoseRun } from "../pose";
 import { assess } from "./breakdown";
 import { cameraCheck } from "./camera";
 import { analyzeGeneric, angleSet, type Reference } from "./generic";
-import { cameraSetup, profileMetrics, profileReps, rulesOf, type PointRef } from "./profile";
-import { PROFILES } from "./profiles";
+import { cameraSetup, profileMetrics, profileReps, rulesOf, type PointRef, type Profile } from "./profile";
 import { buildTrack, type Joint } from "./track";
 
-/** Profiles checked against real clips so far; the others say they're unvalidated. */
+/** Expert profiles checked against real clips so far; the others say they're unvalidated. */
 export const VALIDATED: Record<Lift, boolean> = { squat: true, bench: false, deadlift: false };
 
 /** The joints a reference's angles use: what the camera check asks to see. */
@@ -18,20 +17,21 @@ export function referenceJoints(ref: Reference): Joint[] {
   return [...new Set(pts.flatMap(base))];
 }
 
+export type Judge = { profile: Profile | null; reference: Reference | null };
+
 /**
- * The whole pipeline on one clip's landmarks: an expert profile for squat, bench and
- * deadlift, otherwise the exercise's recorded reference.
+ * The whole pipeline on one clip's landmarks: rules (an expert profile or a movement pattern) or
+ * a reference (the user's or Forma's), whichever judges this exercise.
  */
-export function analyze(run: PoseRun, key: string, reference?: Reference | null) {
-  if (isLift(key)) {
-    const profile = PROFILES[key];
+export function analyze(run: PoseRun, judge: Judge) {
+  const { profile, reference } = judge;
+  if (profile) {
     const track = buildTrack(run, undefined, profile.view);
     const reps = profileReps(track, profile);
     const inputs = profileMetrics(track, reps, profile);
-    const result = assess(inputs, rulesOf(profile));
-    return finish(track, reps, inputs, result, cameraCheck(run, cameraSetup(profile)));
+    return finish(track, reps, inputs, assess(inputs, rulesOf(profile)), cameraCheck(run, cameraSetup(profile)));
   }
-  if (!reference) throw new Error("Record a reference for this exercise first.");
+  if (!reference) throw new Error("This exercise needs a reference first.");
   const track = buildTrack(run, undefined, reference.view);
   const { reps, inputs, result } = analyzeGeneric(track, reference);
   return finish(track, reps, inputs, result, cameraCheck(run, { view: reference.view, joints: referenceJoints(reference) }));
