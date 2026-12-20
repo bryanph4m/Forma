@@ -3,23 +3,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc } from "../../convex/_generated/dataModel";
 import type { Lift } from "../../convex/shared";
 import { analyze } from "../analysis/analyze";
-import { formatMetric } from "../analysis/cues";
+import { formatMetric, metricDef } from "../analysis/cues";
+import { jointsOf, measurePoints } from "../analysis/profile";
 import { ghostFrame, landmarksAt, type Landmark } from "../analysis/replay";
-import { INDEX, type Joint } from "../analysis/track";
+import { INDEX } from "../analysis/track";
 import { exportClip, type Clip } from "../clips";
 import { message } from "../session";
 
 // Result screen video: skeleton over the video, failed joints in red with their value,
 // a reference line, rep 1 as a faded ghost, speed, frame step and rep looping.
-
-/** The joints behind each metric, drawn red when it fails. The value is printed by the first one. */
-const METRIC_JOINTS: Record<string, Joint[]> = {
-  depth: ["hip", "knee"],
-  torsoLean: ["shoulder", "hip"],
-  hipsLead: ["shoulder", "hip"],
-  barOverMidfoot: ["wrist", "heel", "toe"],
-  heelLift: ["heel", "toe"],
-};
 
 const VIS = 0.5;
 const SKELETON = "#7cf", FAIL = "#ff6b6b", GHOST = "rgba(255,255,255,0.35)", REF = "rgba(255,212,121,0.8)";
@@ -107,7 +99,10 @@ export function Replay({ lift, clip, stored, sel }: Props) {
       if (rep && f >= rep.start && f <= rep.end) {
         ctx.font = `600 ${Math.round(w / 24)}px system-ui`;
         for (const finding of failed) {
-          const joints = (METRIC_JOINTS[finding.metric] ?? []).map((j) => lm[idx[j]]).filter(seen);
+          const m = metricDef(lift, finding.metric);
+          const joints = (m ? measurePoints(m.measure).flatMap((ref) => jointsOf(track, ref)) : [])
+            .map(([s, j]) => lm[INDEX[s][j]])
+            .filter(seen);
           ctx.strokeStyle = ctx.fillStyle = FAIL;
           ctx.lineWidth = lw * 1.6;
           ctx.beginPath();
@@ -120,7 +115,7 @@ export function Replay({ lift, clip, stored, sel }: Props) {
           }
           if (joints[0]) {
             const [x, y] = at(joints[0]);
-            const label = formatMetric(finding.metric, finding.value);
+            const label = formatMetric(lift, finding.metric, finding.value);
             ctx.lineWidth = lw * 1.5;
             ctx.strokeStyle = "rgba(0,0,0,0.7)";
             ctx.strokeText(label, x + lw * 4, y - lw * 3);

@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { cameraCheck } from "./camera";
-import { SQUAT_JOINTS } from "./metrics/squat";
+import { cameraSetup } from "./profile";
+import { SQUAT } from "./profiles";
 import { STAND, synthRun } from "./synth";
 import type { Joint, Pt } from "./track";
 
@@ -9,7 +10,7 @@ const stand = (o: Parameters<typeof synthRun>[2] = {}, pose: (i: number) => Part
 const codes = (r: ReturnType<typeof cameraCheck>) => r.problems.map((p) => p.code);
 
 test("a clean side view passes", () => {
-  expect(cameraCheck(stand(), SQUAT_JOINTS)).toEqual({ ok: true, problems: [] });
+  expect(cameraCheck(stand(), cameraSetup(SQUAT))).toEqual({ ok: true, problems: [] });
 });
 
 test("no person", () => {
@@ -22,7 +23,7 @@ test("feet cut off: squat needs heel and toe in the frame", () => {
   const low = Object.fromEntries(Object.entries(STAND).map(([j, p]) => [j, { x: p.x, y: p.y - 0.07 }]));
   const cut = stand({}, () => low);
   expect(cameraCheck(cut).ok).toBe(true); // plan's default: ankles and wrists only
-  const r = cameraCheck(cut, SQUAT_JOINTS);
+  const r = cameraCheck(cut, cameraSetup(SQUAT));
   expect(codes(r)).toEqual(["not_visible"]);
   expect(r.problems[0].message).toMatch(/feet/);
 });

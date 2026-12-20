@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
 import { LIFT_TITLES, type Lift } from "../convex/shared";
-import { READY } from "./analysis/analyze";
 import { faultText } from "./analysis/cues";
 import { PoseLab } from "./PoseLab";
 import { Privacy } from "./screens/Privacy";
@@ -119,9 +118,7 @@ function LiftCard({ lift, thumb }: { lift: Lift; thumb: string | null }) {
       <span>
         <b>{LIFT_TITLES[lift]}</b>
         <span className="muted">
-          {!READY[lift]
-            ? "Form metrics coming soon"
-            : !last
+          {!last
               ? "No checks yet"
               : `${formatDate(last._creationTime)} · ${finding ? `rep ${last.breakdownRep! + 1}: ${faultText(lift, finding)}` : "no breakdown"}`}
         </span>

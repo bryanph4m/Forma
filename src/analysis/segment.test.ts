@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
-import { countReps, segmentReps } from "./segment";
+import { profileReps } from "./profile";
+import { SQUAT } from "./profiles";
+import { segmentReps } from "./segment";
 import { dips, STAND, synthRun } from "./synth";
 import { buildTrack } from "./track";
 
@@ -12,7 +14,7 @@ const squat = (reps: number, repS: number, depth: number, fps = 15, noise = 0) =
 };
 
 test("counts 5 squat reps with timing", () => {
-  const reps = countReps(squat(5, 2, 0.2), "squat");
+  const reps = profileReps(squat(5, 2, 0.2), SQUAT);
   expect(reps).toHaveLength(5);
   for (const r of reps) {
     expect(r.start).toBeLessThan(r.turn);
@@ -22,14 +24,14 @@ test("counts 5 squat reps with timing", () => {
 });
 
 test("works at 10 and 30 fps", () => {
-  expect(countReps(squat(5, 2, 0.2, 10), "squat")).toHaveLength(5);
-  expect(countReps(squat(5, 2, 0.2, 30), "squat")).toHaveLength(5);
+  expect(profileReps(squat(5, 2, 0.2, 10), SQUAT)).toHaveLength(5);
+  expect(profileReps(squat(5, 2, 0.2, 30), SQUAT)).toHaveLength(5);
 });
 
 test("ignores wobble below 0.25 shin lengths, even with jitter", () => {
   // shin ≈ 0.222 → threshold ≈ 0.055
-  expect(countReps(squat(5, 2, 0.04), "squat")).toHaveLength(0);
-  expect(countReps(squat(5, 2, 0.2, 15, 0.01), "squat")).toHaveLength(5);
+  expect(profileReps(squat(5, 2, 0.04), SQUAT)).toHaveLength(0);
+  expect(profileReps(squat(5, 2, 0.2, 15, 0.01), SQUAT)).toHaveLength(5);
 });
 
 test("drops reps shorter than 0.6 s", () => {

@@ -27,8 +27,13 @@ export const MAX_GAP = 3;
 export type Smoothing = { minCutoff: number; beta: number; dCutoff: number };
 export const DEFAULT_SMOOTHING: Smoothing = { minCutoff: 1, beta: 10, dCutoff: 1 };
 
+export type View = "side" | "front";
+export type SideSeries = { pts: Record<Joint, (Pt | null)[]>; seen: Record<Joint, boolean[]> };
+
 export type Track = {
   fps: number;
+  view: View;
+  /** The better-tracked side. In side view, pts and seen are this side. */
   side: Side;
   /** True when the clip had the lifter facing left and x was flipped. */
   mirrored: boolean;
@@ -36,6 +41,8 @@ export type Track = {
   pts: Record<Joint, (Pt | null)[]>;
   /** Raw visibility passed before gap filling. Rep confidence is built from this. */
   seen: Record<Joint, boolean[]>;
+  /** Both sides (the person's own left and right), for front view and generic analysis. */
+  sides: Record<Side, SideSeries>;
   /** Medians over the clip, in frame heights. NaN when never seen. */
   lengths: { shin: number; upperArm: number; torso: number };
 };
@@ -53,7 +60,7 @@ export const median = (xs: number[]) => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
-export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
+export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING, view: View = "side"): Track {
   const aspect = run.width / run.height;
   const raw = (f: number[] | null, i: number) =>
     f && { x: f[i * 4] * aspect, y: 1 - f[i * 4 + 1], v: f[i * 4 + 3], inFrame: inFrame(f, i) };
@@ -77,28 +84,36 @@ export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING): Track {
   let dir = facing(idx.toe, idx.heel);
   if (Number.isNaN(dir)) dir = facing(NOSE, EAR[side]);
   // ponytail: with neither feet nor face visible we assume facing right; the camera check rejects those clips anyway.
-  const mirrored = dir < 0;
+  // Front view faces the camera: no mirroring.
+  const mirrored = view === "side" && dir < 0;
 
-  const pts = {} as Track["pts"];
-  const seen = {} as Track["seen"];
-  for (const j of JOINTS) {
-    const series = run.frames.map((f) => {
-      const p = raw(f, idx[j]);
-      return usable(p) ? { x: mirrored ? aspect - p!.x : p!.x, y: p!.y } : null;
-    });
-    seen[j] = series.map((p) => p !== null);
-    pts[j] = smooth(fillGaps(series), run.fps, smoothing);
-  }
+  const series = (s: Side): SideSeries => {
+    const pts = {} as SideSeries["pts"];
+    const seen = {} as SideSeries["seen"];
+    for (const j of JOINTS) {
+      const raws = run.frames.map((f) => {
+        const p = raw(f, INDEX[s][j]);
+        return usable(p) ? { x: mirrored ? aspect - p!.x : p!.x, y: p!.y } : null;
+      });
+      seen[j] = raws.map((p) => p !== null);
+      pts[j] = smooth(fillGaps(raws), run.fps, smoothing);
+    }
+    return { pts, seen };
+  };
+  const sides = { left: series("left"), right: series("right") };
+  const { pts } = sides[side];
 
   const lengthOf = (a: Joint, b: Joint) =>
     median(pts[a].flatMap((p, i) => (p && pts[b][i] ? [Math.hypot(p.x - pts[b][i]!.x, p.y - pts[b][i]!.y)] : [])));
 
   return {
     fps: run.fps,
+    view,
     side,
     mirrored,
     pts,
-    seen,
+    seen: sides[side].seen,
+    sides,
     lengths: { shin: lengthOf("knee", "ankle"), upperArm: lengthOf("shoulder", "elbow"), torso: lengthOf("shoulder", "hip") },
   };
 }

@@ -28,6 +28,12 @@ These settle points the plan left open. They override the plan where they differ
 - **Pinned-note undo fix (Dec 20):** re-pinning identical text is now a no-op. The card reads Forma's write log, so after a reopen it shows "Pinned in Hevy" + Undo instead of offering a duplicate write, whose undo used to restore the same text.
 - **Video storage (Dec 20):** OPFS directory `clips/`, `<analysisId>.video` + `<analysisId>.json` (file name, type, landmarks). Uses `createWritable()` where it exists (iOS 26+) and a worker with sync access handles before that (iOS 15.2+). Kept only when running from the Home Screen; otherwise session memory only, with a warning on the Check screen. Deleted with the check and on disconnect. Replay recomputes rep frame ranges from the stored landmarks.
 - **Privacy page (Dec 20)** at `#/privacy`, linked on the Connect card and in the footer. Contact is the public GitHub repo, so no personal email is on the page. Update it whenever what's stored changes.
+- **Generic framework (Bryan, Dec 20). The end goal is every exercise, custom ones included.** Exercises become data, not code:
+  - **Expert profiles** (config: Hevy exercise, camera view, rep signal, metrics from a few building blocks, limits, drift, cues) stay for exercises with specific faults: squat first, then bench and deadlift. Adding one is a config file.
+  - **Generic mode** for every other exercise, which needs a user-recorded **reference clip** of good form (kept on the phone). Rep 1 alone is not enough. Reps are detected automatically. Each rep's standard joint angles, on a 0–100% rep timeline, are compared with the reference, and breakdown is the first rep past tolerance. Feedback comes from rules, not an LLM.
+  - **Views:** side and front, chosen per profile or by the user.
+  - **Submission:** build the framework now, port squat, add bench and deadlift as profiles, and present "any exercise via reference" as the headline with honest accuracy per mode.
+  - Hevy's animations are never used as references (Hevy's property, and MediaPipe can't track them).
 - **Bench and deadlift checks are off in the app** until their metrics exist; their cards say so. The Pose lab still counts their reps.
 
 ### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)

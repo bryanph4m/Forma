@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { analyze as runAnalysis } from "./analysis/analyze";
 import { coverage, landmarkDiff } from "./analysis/compare";
 import { formatMetric as fmt } from "./analysis/cues";
-import { SQUAT_CANT_SEE } from "./analysis/metrics/squat";
+import { PROFILES } from "./analysis/profiles";
 import type { Lift } from "./analysis/segment";
 import { runPose, type Delegate, type Model, type PoseRun } from "./pose";
 import { message } from "./session";
@@ -177,16 +177,16 @@ export function PoseLab() {
               </dd>
               {result.squat && (
                 <>
-                  <dt>Squat</dt>
+                  <dt>Form</dt>
                   <dd>
                     {result.squat.reps.map((r, i) => (
                       <div key={i}>
                         Rep {i + 1}: {r.status === "pass" ? "✅ pass" : r.status === "fail" ? "❌" : "❔ can't assess"}
-                        {r.findings.map((f) => ` ${f.metric} ${fmt(f.metric, f.value)} (${f.reason === "limit" ? "limit" : "vs rep " + (f.baselineRep! + 1)} ${fmt(f.metric, f.bound)})`).join(";")}
+                        {r.findings.map((f) => ` ${f.metric} ${fmt(lift, f.metric, f.value)} (${f.reason === "limit" ? "limit" : "vs rep " + (f.baselineRep! + 1)} ${fmt(lift, f.metric, f.bound)})`).join(";")}
                         {i === result.squat!.breakdownRep && " ← breakdown"}
                       </div>
                     ))}
-                    <div className="muted">{SQUAT_CANT_SEE}</div>
+                    <div className="muted">{PROFILES[lift].cantSee}</div>
                   </dd>
                 </>
               )}

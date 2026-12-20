@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { formatWeight, LIFT_TITLES, NOTE_MAX, ROUTINE, type Lift } from "../../convex/shared";
-import { CANT_SEE } from "../analysis/analyze";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
-import { CUES, faultText, formatMetric } from "../analysis/cues";
+import { cueOf, faultText, formatMetric } from "../analysis/cues";
+import { PROFILES } from "../analysis/profiles";
 import { loadClip, removeClip, type Clip } from "../clips";
 import { formatDate, go, installed, message, useSession } from "../session";
 import { Replay } from "./Replay";
@@ -59,7 +59,7 @@ export function Result({ id }: { id: string }) {
         </div>
 
         <RepFindings lift={a.lift} rep={rep} index={sel} reps={a.reps} />
-        <p className="muted">{CANT_SEE[a.lift]}</p>
+        <p className="muted">{PROFILES[a.lift].cantSee}</p>
         <p className="muted">
           Concentric time per rep (a fatigue signal, not a fault): {a.reps.map((r) => r.concentricS.toFixed(2)).join(", ")} s
         </p>
@@ -91,14 +91,14 @@ function RepFindings({ lift, rep, index, reps }: { lift: Lift; rep: Analysis["re
   return (
     <ul className="findings">
       {rep.findings.map((f) => {
-        const cue = CUES[lift][f.metric];
+        const cue = cueOf(lift, f.metric);
         const baseRep = f.baselineRep !== null ? reps[f.baselineRep] : null;
         return (
           <li key={f.metric}>
             <b>{faultText(lift, f)}</b>
             <div>
-              Rep {index + 1}: {formatMetric(f.metric, f.value)} · {f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(f.metric, f.bound)}
-              {baseRep && f.baselineRep !== index && <> · rep {f.baselineRep! + 1}: {formatMetric(f.metric, baseRep.values[f.metric]!)}</>}
+              Rep {index + 1}: {formatMetric(lift, f.metric, f.value)} · {f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(lift, f.metric, f.bound)}
+              {baseRep && f.baselineRep !== index && <> · rep {f.baselineRep! + 1}: {formatMetric(lift, f.metric, baseRep.values[f.metric]!)}</>}
               {" "}· confidence {conf}
             </div>
             {cue && <div>Cue: {cue.cue} Accessory: {cue.accessory}. Next time: {cue.filming}</div>}
@@ -140,7 +140,7 @@ function HevyPanel({ a, units }: { a: Analysis; units: Units }) {
         <SetPicker a={a} units={units} onDone={() => setPicking(false)} />
       ) : null}
 
-      {finding && CUES[a.lift][finding.metric] && (
+      {finding && cueOf(a.lift, finding.metric) && (
         <>
           <PinCard a={a} units={units} />
           <RoutineCard a={a} />
@@ -227,7 +227,7 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
 
 export function noteText(a: Analysis, units: Units) {
   const f = a.reps[a.breakdownRep!].findings[0];
-  const cue = CUES[a.lift][f.metric];
+  const cue = cueOf(a.lift, f.metric)!;
   const l = a.linked;
   const set = l && l.weightKg !== null && l.reps !== null ? ` at ${formatWeight(l.weightKg, units)} × ${l.reps}` : "";
   const when = formatDate(l ? l.workoutStart : a._creationTime);
@@ -284,7 +284,7 @@ function RoutineCard({ a }: { a: Analysis }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const f = a.reps[a.breakdownRep!].findings[0];
-  const cue = CUES[a.lift][f.metric];
+  const cue = cueOf(a.lift, f.metric)!;
   const title = `Forma · ${LIFT_TITLES[a.lift].replace(/ \(.*\)$/, "")}: ${cue.fault}`.slice(0, 100);
 
   return (

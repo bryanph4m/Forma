@@ -2,15 +2,10 @@ import { useAction, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { formatWeight, LIFT_TITLES, type Lift } from "../../convex/shared";
-import { READY } from "../analysis/analyze";
+import { VALIDATED } from "../analysis/analyze";
+import { PROFILES } from "../analysis/profiles";
 import { faultText } from "../analysis/cues";
 import { formatDate, go, message, useSession } from "../session";
-
-const SETUP: Record<Lift, string> = {
-  squat: "Film from the side, camera at hip height, 3 to 4 m away. Keep your whole body in frame, both feet included.",
-  bench: "Film from the side, camera at bench height, level with your shoulder.",
-  deadlift: "Film from the side, camera at hip height, with the bar and your whole body in frame.",
-};
 
 export function LiftPage({ lift }: { lift: Lift }) {
   const { token } = useSession();
@@ -20,13 +15,14 @@ export function LiftPage({ lift }: { lift: Lift }) {
     <>
       <section className="card">
         <h2>{LIFT_TITLES[lift]}</h2>
-        <p className="muted">{SETUP[lift]}</p>
-        {READY[lift]
-          ? <button onClick={() => go(`check/${lift}`)}>Check form</button>
-          : <p>Form metrics for this lift arrive after the bench test. Rep counting works in the Pose lab.</p>}
+        <p className="muted">{PROFILES[lift].setup}</p>
+        {!VALIDATED[lift] && (
+          <p className="warn">These rules are drafts from Forma's plan and haven't been checked against real clips yet. Treat results as experimental.</p>
+        )}
+        <button onClick={() => go(`check/${lift}`)}>Check form</button>
       </section>
 
-      {READY[lift] && <Trend lift={lift} />}
+      <Trend lift={lift} />
 
       <section className="card">
         <h2>Past checks</h2>

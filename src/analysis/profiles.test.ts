@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
-import { assess } from "../breakdown";
-import { countReps } from "../segment";
-import { synthRun } from "../synth";
-import { buildTrack, type Joint, type Pt } from "../track";
-import { squatMetrics, SQUAT_RULES } from "./squat";
+import { assess } from "./breakdown";
+import { profileMetrics, profileReps, rulesOf } from "./profile";
+import { SQUAT } from "./profiles";
+import { synthRun } from "./synth";
+import { buildTrack, type Joint, type Pt } from "./track";
 
 const FPS = 15, REP_S = 2.4, LEAD_S = 1, REPS = 5;
 type Fault = { fromRep: number; shallow?: boolean; barForward?: boolean; hipsFirst?: boolean };
@@ -34,9 +34,9 @@ function squat(fault?: Fault) {
 
 const run = (fault?: Fault) => {
   const t = squat(fault);
-  const reps = countReps(t, "squat");
-  const inputs = squatMetrics(t, reps);
-  return { reps, inputs, result: assess(inputs, SQUAT_RULES) };
+  const reps = profileReps(t, SQUAT);
+  const inputs = profileMetrics(t, reps, SQUAT);
+  return { reps, inputs, result: assess(inputs, rulesOf(SQUAT)) };
 };
 
 test("clean deep squats pass every metric", () => {

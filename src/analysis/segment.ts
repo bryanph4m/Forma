@@ -1,5 +1,3 @@
-import type { Track } from "./track";
-
 // Pipeline step 6: rep segmentation on a 1-D height signal.
 
 import type { Lift } from "../../convex/shared";
@@ -61,13 +59,4 @@ export function segmentReps(
     reps.push({ start, turn, end, concentricS: (fromTop ? end - turn : turn - start) / fps });
   }
   return reps;
-}
-
-/** Hip height for squat and deadlift, wrist height for bench; threshold 0.25 shin lengths. */
-export function countReps(track: Track, lift: Lift) {
-  const joint = lift === "bench" ? "wrist" : "hip";
-  return segmentReps(track.pts[joint].map((p) => p?.y ?? null), track.fps, {
-    minProminence: MIN_PROMINENCE_SHINS * track.lengths.shin,
-    startsAt: lift === "deadlift" ? "bottom" : "top",
-  });
 }

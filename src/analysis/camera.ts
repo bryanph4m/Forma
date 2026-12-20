@@ -1,5 +1,5 @@
 import type { PoseRun } from "../pose";
-import { INDEX, inFrame, median, type Joint, type Side } from "./track";
+import { INDEX, inFrame, median, type Joint, type Side, type View } from "./track";
 
 // Pipeline step 1: check the camera setup on the first 2 s and say how to fix it.
 
@@ -7,10 +7,11 @@ export const CHECK_S = 2;
 export const CHECK_VIS = 0.6;
 export const MIN_SIZE = 0.4; // lifter's longest side, in frame heights
 export const MAX_SHOULDER_RATIO = 0.35; // shoulder width ÷ shoulder-to-hip length; above this it's not a side view
+export const MIN_FRONT_RATIO = 0.5; // below this it's not a front view
 const PASS_SHARE = 0.8; // a joint must pass in this share of the checked frames
 
 export type CameraProblem = {
-  code: "no_person" | "several_people" | "not_visible" | "too_small" | "not_side";
+  code: "no_person" | "several_people" | "not_visible" | "too_small" | "not_side" | "not_front";
   message: string;
 };
 
@@ -26,8 +27,9 @@ export function poseSize(xy: { x: number; y: number }[], aspect: number) {
 
 export function cameraCheck(
   run: Pick<PoseRun, "fps" | "width" | "height" | "frames" | "people">,
-  needed: readonly Joint[] = ["ankle", "wrist"],
+  setup: { view: View; joints: readonly Joint[] } = { view: "side", joints: ["ankle", "wrist"] },
 ): { ok: boolean; problems: CameraProblem[] } {
+  const needed = setup.joints;
   const aspect = run.width / run.height;
   const window = run.frames.slice(0, Math.max(1, Math.ceil(CHECK_S * run.fps)));
   const found = window.filter((f): f is number[] => !!f);
@@ -44,17 +46,16 @@ export function cameraCheck(
 
   const vis = (f: number[], i: number) => f[i * 4 + 3];
   const sideScore = (s: Side) => found.reduce((t, f) => t + Object.values(INDEX[s]).reduce((u, i) => u + vis(f, i), 0), 0);
-  const idx = INDEX[sideScore("left") >= sideScore("right") ? "left" : "right"];
-
-  const missing = needed.filter(
-    (j) => found.filter((f) => vis(f, idx[j]) >= CHECK_VIS && inFrame(f, idx[j])).length < PASS_SHARE * found.length,
-  );
+  // Side view: the side facing the camera. Front view: both sides must show.
+  const sides: Side[] = setup.view === "front" ? ["left", "right"] : [sideScore("left") >= sideScore("right") ? "left" : "right"];
+  const passes = (i: number) => found.filter((f) => vis(f, i) >= CHECK_VIS && inFrame(f, i)).length >= PASS_SHARE * found.length;
+  const missing = needed.filter((j) => sides.some((s) => !passes(INDEX[s][j])));
   if (missing.some((j) => FEET.includes(j)))
     problems.push({ code: "not_visible", message: "Your feet are cut off or hidden. Move the camera back or tilt it down so both feet are in the frame." });
   if (missing.some((j) => !FEET.includes(j)))
     problems.push({
       code: "not_visible",
-      message: `Your ${missing.filter((j) => !FEET.includes(j)).map((j) => `${j}s`).join(" and ")} aren't clearly visible. Keep the side facing the camera clear of the rack and plates.`,
+      message: `Your ${missing.filter((j) => !FEET.includes(j)).map((j) => `${j}s`).join(" and ")} aren't clearly visible. Keep them clear of the rack, plates and your own body.`,
     });
 
   const size = median(found.map((f) => poseSize(Array.from({ length: 33 }, (_, i) => ({ x: f[i * 4], y: f[i * 4 + 1] })), aspect)));
@@ -69,8 +70,10 @@ export function cameraCheck(
       return Math.hypot(ls.x - rs.x, ls.y - rs.y) / torso;
     }),
   );
-  if (ratio >= MAX_SHOULDER_RATIO)
+  if (setup.view === "side" && ratio >= MAX_SHOULDER_RATIO)
     problems.push({ code: "not_side", message: "This looks like a front or angled view. Put the camera directly to your side, square to the way you face." });
+  if (setup.view === "front" && ratio < MIN_FRONT_RATIO)
+    problems.push({ code: "not_front", message: "This looks like a side or angled view. Face the camera square on." });
 
   return { ok: problems.length === 0, problems };
 }

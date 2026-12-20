@@ -4,8 +4,9 @@ import type { PoseRun } from "../pose";
 import { assess } from "./breakdown";
 import { cameraCheck } from "./camera";
 import { elevation } from "./geometry";
-import { SQUAT_JOINTS, squatMetrics, SQUAT_RULES } from "./metrics/squat";
-import { countReps, type Lift } from "./segment";
+import { cameraSetup, profileMetrics, profileReps, rulesOf } from "./profile";
+import { PROFILES, SQUAT } from "./profiles";
+import type { Lift } from "./segment";
 import { buildTrack, INDEX } from "./track";
 
 // Real clips saved from the Pose check screen. Rep counts move to labels.csv once clips are labeled per rep.
@@ -19,22 +20,22 @@ const load = (file: string): PoseRun => JSON.parse(readFileSync(`fixtures/${file
 
 for (const clip of CLIPS)
   test(`${clip.file}: ${clip.reps} reps`, () => {
-    expect(countReps(buildTrack(load(clip.file)), clip.lift)).toHaveLength(clip.reps);
+    expect(profileReps(buildTrack(load(clip.file)), PROFILES[clip.lift])).toHaveLength(clip.reps);
   });
 
 test("IMG_8490: above parallel on every rep, but feet cut off so no rep can be assessed", () => {
   // Bryan, Dec 19: these squats stopped above parallel. The toes sit below the frame edge.
   for (const file of ["squat/IMG_8490.lite.CPU.15fps.json", "squat/IMG_8490.lite.GPU.15fps.json"]) {
     const t = buildTrack(load(file));
-    const inputs = squatMetrics(t, countReps(t, "squat"));
+    const inputs = profileMetrics(t, profileReps(t, SQUAT), SQUAT);
     expect(inputs).toHaveLength(5);
     for (const r of inputs) expect(r.values.depth!).toBeGreaterThan(0);
-    expect(assess(inputs, SQUAT_RULES).reps.every((r) => r.status === "cant_assess")).toBe(true);
+    expect(assess(inputs, rulesOf(SQUAT)).reps.every((r) => r.status === "cant_assess")).toBe(true);
   }
 });
 
 test("IMG_8490 camera check: side view is fine, feet are cut off", () => {
-  const r = cameraCheck(load("squat/IMG_8490.lite.CPU.15fps.json"), SQUAT_JOINTS);
+  const r = cameraCheck(load("squat/IMG_8490.lite.CPU.15fps.json"), cameraSetup(SQUAT));
   expect(r.problems.map((p) => p.code)).toEqual(["not_visible"]);
   expect(r.problems[0].message).toMatch(/feet/);
 });
@@ -49,7 +50,7 @@ test("smoothing keeps squat bottoms within 1° of the raw landmarks", () => {
   const med3 = (i: number) => [rawThigh[i - 1], rawThigh[i], rawThigh[i + 1]].sort((a, b) => a - b)[1];
   const thigh = (i: number) => elevation(t.pts.knee[i]!, t.pts.hip[i]!);
   const near = (r: number) => [-2, -1, 0, 1, 2].map((d) => r + d);
-  for (const r of countReps(t, "squat")) {
+  for (const r of profileReps(t, SQUAT)) {
     const smoothed = Math.min(...near(r.turn).map(thigh));
     const rawBottom = Math.min(...near(r.turn).map(med3)); // median of 3 so one noisy frame can't set it
     expect(Math.abs(smoothed - rawBottom)).toBeLessThan(1);
