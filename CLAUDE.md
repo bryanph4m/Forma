@@ -25,6 +25,9 @@ These settle points the plan left open. They override the plan where they differ
 - **Breakdown rule details (confirmed by Bryan, Dec 19):** if rep 1 can't be assessed, drift is measured against the first rep that can, and the finding names that rep. A rep with an unmeasurable metric and no failure is "can't assess", never a pass.
 - **e1RM for the trend** (confirmed by Bryan, Dec 19): best Epley over normal and failure sets in the 12 weeks up to the linked set's workout. Warm-ups and drop sets are excluded.
 - **Set picker scans** up to 5 pages of workouts (Hevy caps pages at 10 workouts) until it finds 3 containing the lift, with "Older workouts" for more. The link is read back from `GET /v1/workouts/{id}`; nothing about the set comes from the client.
+- **Pinned-note undo fix (Dec 20):** re-pinning identical text is now a no-op. The card reads Forma's write log, so after a reopen it shows "Pinned in Hevy" + Undo instead of offering a duplicate write, whose undo used to restore the same text.
+- **Video storage (Dec 20):** OPFS directory `clips/`, `<analysisId>.video` + `<analysisId>.json` (file name, type, landmarks). Uses `createWritable()` where it exists (iOS 26+) and a worker with sync access handles before that (iOS 15.2+). Kept only when running from the Home Screen; otherwise session memory only, with a warning on the Check screen. Deleted with the check and on disconnect. Replay recomputes rep frame ranges from the stored landmarks.
+- **Privacy page (Dec 20)** at `#/privacy`, linked on the Connect card and in the footer. Contact is the public GitHub repo, so no personal email is on the page. Update it whenever what's stored changes.
 - **Bench and deadlift checks are off in the app** until their metrics exist; their cards say so. The Pose lab still counts their reps.
 
 ### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)
