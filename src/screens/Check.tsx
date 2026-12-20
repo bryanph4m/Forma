@@ -40,7 +40,8 @@ export function Check({ lift }: { lift: Lift }) {
       if (!a.camera.ok) return setProblems(a.camera.problems);
       if (!a.reps.length || !a.stored) return setError("No reps found. Film the whole set from the side, starting before the first rep.");
       const id = await save({ sessionToken: token!, lift, clip: file!.name, side: a.track.side, breakdownRep: a.breakdownRep, reps: a.stored });
-      await keepClip(id, file!, run).catch(() => {}); // the result is saved either way; the video is a bonus
+      // In memory at once, written to the phone's storage in the background: the result never waits on storage.
+      void keepClip(id, file!, run).catch(() => {});
       go(`result/${id}`);
     } catch (e) {
       setError(message(e));

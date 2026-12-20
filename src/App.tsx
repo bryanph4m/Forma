@@ -40,6 +40,7 @@ export function App() {
       {body}
       <footer className="muted">
         An independent companion for Hevy users. Not made or endorsed by Hevy. · <a href="#/privacy">Privacy</a> · <a href="#/lab">Pose lab</a>
+        <div className="build">Build {__BUILD__}</div>
       </footer>
     </main>
   );
