@@ -7,7 +7,7 @@ import { keepClip } from "../clips";
 import { useExercise } from "../exercise";
 import type { PoseRun } from "../pose";
 import { go, installed, useSession } from "../session";
-import { Header, More, Thumb, VideoPick } from "../ui";
+import { Guide, Header, More, Thumb, VideoPick } from "../ui";
 import { AnalyzeVideo } from "./Analyze";
 
 /** Film or choose a set, process it on the phone, check the camera setup, save the per-rep results. */
@@ -45,6 +45,7 @@ export function Check({ lift }: { lift: string }) {
             </div>
           </div>
         )}
+        {!file && ex && <Guide title={ex.title} />}
         {!file && <p className="muted small">One set, 60 s or less.</p>}
         {file && ex && <AnalyzeVideo file={file} onRun={onRun} onBusy={setBusy} />}
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from "react";
+import { guideSlug, guideVersion } from "./guides";
 import { removedText, undo, useRemovals } from "./remove";
 import { go } from "./session";
 import type { State } from "./analysis/state";
@@ -196,6 +197,48 @@ export function VideoPick({ onPick, disabled }: { onPick: (f: File) => void; dis
       <label className="button secondary">{input(false)}Choose a video</label>
     </div>
   );
+}
+
+/**
+ * The exercise's guide: a grey mannequin doing one rep with good form, from the view to film from. Muted, inline,
+ * looping; tap to pause. With Reduce Motion on, or when the phone refuses to autoplay (Low Power Mode), it shows the
+ * first frame with a play button. Nothing for exercises without a video: never another exercise's.
+ */
+export function Guide({ title }: { title: string }) {
+  const slug = guideSlug(title);
+  const v = guideVersion(title);
+  const video = useRef<HTMLVideoElement>(null);
+  const [playing, setPlaying] = useState(false);
+  const src = `/guides/${slug}.mp4?v=${v}`;
+  useEffect(() => {
+    const el = video.current;
+    if (!v || !el) return;
+    fetch(src).catch(() => {}); // the whole file once, so the service worker keeps it for offline use
+    el.muted = true;
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) el.play().catch(() => {});
+  }, [v, src]);
+  if (!v) return null;
+  const toggle = () => { const el = video.current!; if (el.paused) el.play().catch(() => {}); else el.pause(); };
+  return (
+    <button className="guide" onClick={toggle} aria-label={playing ? `Pause the ${title} guide` : `Play the ${title} guide`}>
+      <video ref={video} src={src} poster={`/guides/${slug}.jpg?v=${v}`} muted playsInline loop preload="auto"
+        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} aria-hidden />
+      {!playing && <span className="play" aria-hidden>▶</span>}
+    </button>
+  );
+}
+
+/** A blob URL for a file, made and revoked by the same effect (a URL made in render and revoked in an effect is dead
+ * after React's development double run). null until the effect runs. */
+export function useObjectUrl(file: Blob | null | undefined) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!file) return setUrl(null);
+    const u = URL.createObjectURL(file);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [file]);
+  return url;
 }
 
 /** A thin progress bar with "42% · about 12 s left". */

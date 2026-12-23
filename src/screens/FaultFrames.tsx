@@ -7,6 +7,7 @@ import { landmarksAt } from "../analysis/replay";
 import type { Rep } from "../analysis/segment";
 import type { Pt, Track } from "../analysis/track";
 import type { PoseRun } from "../pose";
+import { useObjectUrl } from "../ui";
 
 // The result screen's frames: a still from the lifter's own video at the moment form went wrong, with the
 // deviation drawn on it. Swipe between faults; tap to play that rep in slow motion with the same overlay.
@@ -30,8 +31,7 @@ const SLOW = 0.25;
 const NEAR = 3; // samples either side of the fault frame where the target shows during playback
 
 export function FaultFrames({ video, run, track, reps, judge, slides, index, onIndex }: Props) {
-  const url = useMemo(() => (video ? URL.createObjectURL(video) : null), [video]);
-  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  const url = useObjectUrl(video);
   const strip = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState<number | null>(null);
 

@@ -8,6 +8,7 @@ import { jointsOf, measurePoints, type PointRef, type Profile } from "../analysi
 import { ghostFrame, landmarksAt, type Landmark } from "../analysis/replay";
 import { INDEX } from "../analysis/track";
 import { exportClip, type Clip } from "../clips";
+import { useObjectUrl } from "../ui";
 import { message } from "../session";
 
 // Result screen video: skeleton over the video, failed joints in red with their value,
@@ -27,8 +28,7 @@ export function Replay({ lift, profile, reference, clip, stored, sel }: Props) {
   const [ghost, setGhost] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState<string>();
-  const url = useMemo(() => URL.createObjectURL(clip.video), [clip.video]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const url = useObjectUrl(clip.video) ?? undefined;
 
   const { run } = clip;
   const { track, reps } = useMemo(() => analyze(run, { profile, reference }), [run, profile, reference]); // rep frame ranges, recomputed on the phone

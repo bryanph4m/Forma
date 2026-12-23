@@ -3,12 +3,12 @@ import { expect, test, type Page } from "@playwright/test";
 // Check form, start to end, against the dev server's made-up data: choose a video, Forma loads it (or asks for a tap),
 // runs pose on every frame and ends on a clear message, never a silent 0%.
 
-async function choose(page: Page, clip: string) {
+async function choose(page: Page, clip: string, exercise = "squat") {
   const errors: string[] = [];
   // MediaPipe prints its own INFO lines through console.error.
   page.on("console", (m) => m.type() === "error" && !m.text().startsWith("INFO:") && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/?mock#/check/squat");
+  await page.goto(`/?mock#/check/${exercise}`);
   await page.locator('input[type="file"]:not([capture])').setInputFiles(clip);
   const analyze = page.getByRole("button", { name: "Analyze" });
   await expect(analyze.or(page.getByText(/Loading video|Getting ready|Checking the camera|%|can't be opened/)).first()).toBeVisible();
@@ -22,6 +22,17 @@ test("pose runs on every frame and ends on the camera message (no one in this cl
   const errors = await choose(page, "e2e/no-person.mp4");
   await expect(page.getByText("Change the camera, then film again")).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText("Try again")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("a clip with a lifter goes from choosing the file to the result screen", async ({ page, browserName }) => {
+  test.skip(browserName === "webkit", "Playwright's WebKit on Windows decodes no video at all.");
+  // The dumbbell curl guide's mannequin (guides/blender/guides.py): one rep, side view, good form; the mock's t:curl
+  // is Bicep Curl (Dumbbell).
+  const errors = await choose(page, "public/guides/bicep-curl-dumbbell.mp4", "t:curl");
+  await expect(page).toHaveURL(/#\/result\/new\d+$/, { timeout: 90_000 });
+  await expect(page.locator(".headline")).toBeVisible();
+  console.log("result headline:", await page.locator(".headline").innerText());
   expect(errors).toEqual([]);
 });
 

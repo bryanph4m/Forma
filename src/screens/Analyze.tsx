@@ -26,20 +26,27 @@ export function AnalyzeVideo({ file, onRun, onBusy }: { file: File; onRun: (run:
   const [error, setError] = useState<string>();
   const [log, setLog] = useState<AnalysisLog>();
   const framesFrom = useRef(0);
+  const running = useRef(false);
   const done = useRef<PoseRun>(undefined); // pose output for this file: Try again after a failed save doesn't redo it
 
   useEffect(() => {
     const u = URL.createObjectURL(file);
     done.current = undefined;
     setUrl(u);
-    return () => URL.revokeObjectURL(u);
+    const v = video.current;
+    return () => {
+      v?.removeAttribute("src"); // let go of the file before revoking it, or the element tries to load a dead URL
+      v?.load();
+      URL.revokeObjectURL(u);
+    };
   }, [file]);
   useEffect(() => { if (url) void start(false); }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Called straight from a tap where there is one: runPose plays the video before its first await, so iOS counts the tap.
   async function start(tapped: boolean) {
     const v = video.current;
-    if (!v) return;
+    if (!v || running.current) return; // one run per video element: a double tap doesn't start a second
+    running.current = true;
     setError(undefined);
     setNeedsTap(false);
     onBusy(true);
@@ -62,6 +69,7 @@ export function AnalyzeVideo({ file, onRun, onBusy }: { file: File; onRun: (run:
       if (e instanceof PoseError && e.needsTap && !tapped) setNeedsTap(true);
       else setError(e instanceof PoseError ? e.message : `Couldn't save the result: ${message(e)}`);
     } finally {
+      running.current = false;
       setStatus(null);
       setLog({ ...l.log });
       onBusy(false);

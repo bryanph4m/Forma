@@ -5,7 +5,7 @@ import { formatWeight, isLift } from "../../convex/shared";
 import { summarize } from "../analysis/summary";
 import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
-import { Header, Item, More, StateBadge, Thumb } from "../ui";
+import { Guide, Header, Item, More, StateBadge, Thumb } from "../ui";
 import { useRemoveExercise } from "./Exercises";
 
 type Tab = "summary" | "history" | "how";
@@ -88,6 +88,7 @@ function HowTo({ ex, ready, checks }: { ex: ExerciseInfo; ready: boolean; checks
     <div className="stack" style={{ gap: 20 }}>
       <section className="stack">
         <h2 className="h2">Camera</h2>
+        <Guide title={ex.title} />
         <p>{ex.setup}</p>
       </section>
 
