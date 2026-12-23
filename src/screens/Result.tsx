@@ -88,8 +88,11 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
   const slides: Slide[] = sum.faults.length
     ? sum.faults.map((f) => ({ rep: f.rep, finding: f.finding, values: a.reps[f.rep].values }))
     : [{ rep: sum.rep ?? 0 }];
-  const unchecked = sum.total - sum.checked;
-  const logged = a.linked?.reps ?? null;
+  const unchecked = ex.profile?.hold ? 0 : sum.total - sum.checked;
+  const logged = ex.profile?.hold ? null : a.linked?.reps ?? null;
+  // A timed hold: Hevy logs a duration, not reps.
+  const loggedS = ex.profile?.hold ? a.linked?.durationS ?? null : null, heldS = Math.round(a.reps[0]?.values.held ?? 0);
+  const durationOff = loggedS !== null && a.reps[0] && Math.abs(loggedS - heldS) > 5;
   // Frames only when the recomputed reps line up with the stored ones (rules can change after a check is saved).
   const framesOk = again && again.reps.length === a.reps.length;
   const run = clip?.run ?? landmarks;
@@ -110,10 +113,11 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
       <p className="headline">{fault?.sentence ?? sum.headline}</p>
       {(fault ? fault.fix : sum.fix) && <p>{fault ? fault.fix : sum.fix}</p>}
 
-      {(unchecked > 0 && sum.checked > 0) || (logged !== null && logged !== sum.total) ? (
+      {(unchecked > 0 && sum.checked > 0) || (logged !== null && logged !== sum.total) || durationOff ? (
         <ul className="notes">
           {unchecked > 0 && sum.checked > 0 && <li>{unchecked} of {sum.total} reps couldn't be checked.</li>}
           {logged !== null && logged !== sum.total && <li>Forma counted {sum.total} reps, but your Hevy set has {logged}.</li>}
+          {durationOff && <li>Forma saw a {heldS} s hold, but your Hevy set has {loggedS} s.</li>}
         </ul>
       ) : null}
 
@@ -322,10 +326,10 @@ function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Uni
         <>
           <p>
             Linked to <b>{l.workoutTitle}</b>, {formatDate(l.workoutStart)}:{" "}
-            {l.weightKg !== null ? formatWeight(l.weightKg, units) : "no weight"} × {l.reps ?? "?"}{l.rpe !== null ? ` at RPE ${l.rpe}` : ""}
+            {l.durationS != null ? `${l.durationS} s` : <>{l.weightKg !== null ? formatWeight(l.weightKg, units) : "no weight"} × {l.reps ?? "?"}</>}{l.rpe !== null ? ` at RPE ${l.rpe}` : ""}
             {l.setType !== "normal" ? ` (${l.setType})` : ""}
           </p>
-          {l.reps !== null && (l.reps === a.reps.length
+          {l.reps !== null && !ex.profile?.hold && (l.reps === a.reps.length
             ? <p>✓ Forma counted {a.reps.length} reps, the same as Hevy.</p>
             : <p className="warn">⚠ Forma counted {a.reps.length} reps but Hevy has {l.reps}, so tracking may have gone wrong.</p>)}
           <div className="actions">
@@ -398,7 +402,7 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
             {w.exercises.flatMap((e) =>
               e.sets.map((s) => (
                 <button key={`${e.index}-${s.index}`} className="secondary" disabled={busy} onClick={() => pick(w.id, e.index, s.index)}>
-                  {s.type === "warmup" ? "W" : `Set ${s.index + 1}`}: {s.weightKg !== null ? formatWeight(s.weightKg, units) : "?"} × {s.reps ?? "?"}
+                  {s.type === "warmup" ? "W" : `Set ${s.index + 1}`}: {s.durationS != null ? `${s.durationS} s` : <>{s.weightKg !== null ? formatWeight(s.weightKg, units) : "?"} × {s.reps ?? "?"}</>}
                   {s.rpe !== null ? ` @ ${s.rpe}` : ""}
                 </button>
               )),

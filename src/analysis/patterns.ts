@@ -55,6 +55,11 @@ function pattern(id: string, name: string, view: View, signal: Signal, metrics: 
 
 const sideOn = "Film exactly side-on so the joint angles read true.";
 
+/** A timed hold: a pattern whose one "rep" is the hold (see holdReps). */
+function hold(id: string, name: string, view: View, what: string, enter: NonNullable<Profile["hold"]>["enter"], metrics: MetricDef[], o: { setup?: string; cantSee?: string } = {}): Pattern {
+  return { ...pattern(id, name, view, { point: "hip", axis: "y", startsAt: "top" }, metrics, o), hold: { what, enter } };
+}
+
 export const PATTERNS: Pattern[] = [
   pattern("squat", "squat", "side", { point: "hip", axis: "y", startsAt: "top" }, [
     { id: "depth", label: "Depth (thigh vs horizontal)", unit: "°", measure: { kind: "elevation", from: "knee", to: "hip" }, at: "turn",
@@ -421,6 +426,44 @@ export const PATTERNS: Pattern[] = [
       cue: { fault: "Dropped too fast", you: "you drop too fast", youDrift: "you lower faster", cue: "Lower slowly, taking at least a few seconds on the way down.", filming: HANGING } },
     rule("hang", "Elbow angle at the bottom", ELBOW, atTurn, { min: 150, drift: -10 }, ["Didn't lower to a full hang", "you don't lower to a full hang", "your arms stay more bent at the bottom"], "Lower all the way to straight arms.", HANGING),
   ], { setup: HANGING }),
+
+  // ---------- Group D (Dec 22): timed holds. One "rep" is the hold; its turn is where form broke (holdReps). ----------
+  hold("plank", "plank", "side", "a straight plank", [{ measure: { kind: "elevation", from: "ankle", to: "shoulder" }, min: -30, max: 45 }], [
+    rule("bodyLine", "Body line (shoulder, hip, ankle)", ang("shoulder", "hip", "ankle"), atTurn, { min: 160 }, ["Hips sagged or piked", "your hips sag or pike", undefined], "Brace your abs and squeeze your glutes so your body stays in one straight line.", LYING),
+  ], { setup: LYING }),
+  hold("sidePlank", "side plank", "front", "a straight side plank", [{ measure: { kind: "elevation", from: "L.ankle", to: "midShoulder" }, min: -10, max: 60 }], [
+    rule("bodyLine", "Body line (shoulders, hips, ankle)", ang("midShoulder", "midHip", "L.ankle"), atTurn, { min: 160 }, ["Hips dropped", "your hips drop toward the floor", undefined], "Push your hips up so your body stays in one straight line.", "Film from in front of you at floor level."),
+  ], { setup: "Film from in front of you at floor level, your whole body in frame.", cantSee: "This view can't see your hips rolling forward or back." }),
+  hold("reversePlank", "reverse plank", "side", "a straight reverse plank", [{ measure: { kind: "elevation", from: "ankle", to: "shoulder" }, min: -10, max: 50 }], [
+    rule("bodyLine", "Body line (shoulder, hip, ankle)", ang("shoulder", "hip", "ankle"), atTurn, { min: 160 }, ["Hips sagged", "your hips sag", undefined], "Drive your hips up so your body stays in one straight line.", LYING),
+  ], { setup: LYING }),
+  hold("wallSit", "wall sit", "side", "a wall sit", [{ measure: KNEE, max: 135 }], [
+    rule("depth", "Thigh angle (vs horizontal)", { kind: "elevation", from: "knee", to: "hip" }, atTurn, { max: 20 }, ["Slid up the wall", "you slide up the wall", undefined], "Keep your thighs about level with the floor.", sideOn),
+    rule("upright", "Torso lean", TORSO, atTurn, { max: 20 }, ["Leaned off the wall", "you lean forward off the wall", undefined], "Keep your back flat against the wall.", sideOn),
+  ]),
+  hold("deadHang", "dead hang", "side", "a dead hang", [{ measure: { kind: "elevation", from: "shoulder", to: "wrist" }, min: 50 }], [
+    rule("arms", "Elbow angle", ELBOW, atTurn, { min: 150 }, ["Bent the arms", "you bend your elbows", undefined], "Hang with your arms fully straight.", HANGING),
+  ], { setup: HANGING }),
+  hold("lSit", "L-sit", "side", "an L-sit", [{ measure: HIP, max: 130 }, { measure: { kind: "elevation", from: "hip", to: "ankle" }, min: -45 }], [
+    rule("legsUp", "Leg angle (vs horizontal)", { kind: "elevation", from: "hip", to: "ankle" }, atTurn, { min: -15 }, ["Legs dropped", "your legs drop below level", undefined], "Keep your legs straight out, about level with the floor.", sideOn),
+    rule("knees", "Knee angle", KNEE, atTurn, { min: 150 }, ["Bent the knees", "you bend your knees", undefined], "Lock your knees straight.", sideOn),
+  ]),
+  hold("frontLever", "front lever", "side", "a front lever", [{ measure: { kind: "elevation", from: "shoulder", to: "ankle" }, min: -50 }, { measure: { kind: "elevation", from: "shoulder", to: "wrist" }, min: 20 }], [
+    rule("level", "Body angle (vs horizontal)", { kind: "elevation", from: "shoulder", to: "ankle" }, atTurn, { min: -15 }, ["Body dropped", "your body drops below level", undefined], "Keep your body level with the floor.", HANGING),
+    rule("bodyLine", "Hip angle", HIP, atTurn, { min: 155 }, ["Bent at the hips", "you bend at the hips", undefined], "Keep a straight line from shoulders to feet.", HANGING),
+  ], { setup: HANGING }),
+  hold("handstand", "handstand", "side", "a handstand", [{ measure: { kind: "elevation", from: "shoulder", to: "ankle" }, min: 45 }], [
+    rule("vertical", "Body angle (vs horizontal)", { kind: "elevation", from: "shoulder", to: "ankle" }, atTurn, { min: 70 }, ["Leaned off vertical", "you lean off vertical", undefined], "Stack your hips and feet over your hands.", "Film from the side, your whole body in frame."),
+    rule("bodyLine", "Body line (shoulder, hip, ankle)", ang("shoulder", "hip", "ankle"), atTurn, { min: 155 }, ["Arched or piked", "you arch or pike", undefined], "Squeeze your glutes and keep one straight line.", sideOn),
+  ]),
+  hold("hollowRock", "hollow hold", "side", "a hollow position", [{ measure: { kind: "elevation", from: "ankle", to: "shoulder" }, min: -40, max: 40 }], [
+    rule("shouldersUp", "Shoulder lift (vs horizontal)", { kind: "elevation", from: "hip", to: "shoulder" }, atTurn, { min: 8 }, ["Shoulders dropped", "your shoulders drop to the floor", undefined], "Keep your shoulders and legs off the floor, lower back pressed down.", LYING),
+    rule("legsUp", "Leg lift (vs horizontal)", { kind: "elevation", from: "hip", to: "ankle" }, atTurn, { min: 5 }, ["Legs dropped", "your legs drop to the floor", undefined], "Keep your legs up off the floor.", LYING),
+  ], { setup: LYING, cantSee: "This side view can't see your lower back lifting off the floor." }),
+  hold("superman", "superman", "side", "a superman", [{ measure: { kind: "elevation", from: "ankle", to: "shoulder" }, min: -35, max: 35 }], [
+    rule("chestUp", "Chest lift (vs horizontal)", { kind: "elevation", from: "hip", to: "shoulder" }, atTurn, { min: 8 }, ["Chest dropped", "your chest drops", undefined], "Lift your chest and arms off the floor.", LYING),
+    rule("legsUp", "Leg lift (vs horizontal)", { kind: "elevation", from: "hip", to: "ankle" }, atTurn, { min: 3 }, ["Legs dropped", "your legs drop", undefined], "Lift your legs off the floor.", LYING),
+  ], { setup: LYING }),
 ];
 
 const byId = new Map(PATTERNS.map((p) => [p.id, p]));
@@ -463,7 +506,18 @@ export function classify(title: string): string | null {
   if (cantCheck(title)) return null;
   if (has(/plank (push ?up|up.?down)/)) return "plankPushUp";
   if (has(/scapular pull/)) return "scapPull";
-  if (has(/plank|hold|\bhang\b|wall sit|hollow rock|^superman$/)) return null; // timed holds
+  // Group D (Dec 22): timed holds
+  if (has(/^plank$/)) return "plank";
+  if (has(/side plank/)) return "sidePlank";
+  if (has(/reverse plank/)) return "reversePlank";
+  if (has(/wall sit/)) return "wallSit";
+  if (has(/dead hang/)) return "deadHang";
+  if (has(/l-sit/)) return "lSit";
+  if (has(/front lever hold/)) return "frontLever";
+  if (has(/handstand hold/)) return "handstand";
+  if (has(/hollow (rock|hold)/)) return "hollowRock";
+  if (has(/^superman$/)) return "superman";
+  if (has(/plank|hold|\bhang\b/)) return null; // other holds Forma doesn't know
   if (has(/isometric/)) return null;
   // Group C (Dec 22): one leg or one arm, followed on the working side (chooseSide); two-phase and lowering-only reps.
   if (has(/negative pull ?up/)) return "negativePullUp";

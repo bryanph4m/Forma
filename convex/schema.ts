@@ -36,6 +36,7 @@ export const linkedSet = v.object({
   weightKg: v.union(v.number(), v.null()),
   reps: v.union(v.number(), v.null()),
   rpe: v.union(v.number(), v.null()),
+  durationS: v.optional(v.number()), // timed sets (holds): Hevy's duration_seconds
 });
 
 export default defineSchema({

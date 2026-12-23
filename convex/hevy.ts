@@ -240,7 +240,7 @@ export const refreshTemplates = action({
 
 // ---------- (a) Link a video to a logged set (read-workout) ----------
 
-type HevySet = { index: number; type: string; weight_kg: number | null; reps: number | null; rpe: number | null };
+type HevySet = { index: number; type: string; weight_kg: number | null; reps: number | null; rpe: number | null; duration_seconds?: number | null };
 type HevyWorkout = {
   id: string;
   title: string;
@@ -267,7 +267,7 @@ export const workouts = action({
           .filter((e) => e.exercise_template_id === templateId)
           .map((e) => ({
             index: e.index,
-            sets: e.sets.map((s) => ({ index: s.index, type: s.type, weightKg: s.weight_kg, reps: s.reps, rpe: s.rpe })),
+            sets: e.sets.map((s) => ({ index: s.index, type: s.type, weightKg: s.weight_kg, reps: s.reps, rpe: s.rpe, durationS: s.duration_seconds ?? null })),
           }));
         if (exercises.length) found.push({ id: w.id, title: w.title, start: w.start_time, exercises });
       }
@@ -298,6 +298,7 @@ export const link = action({
       weightKg: set.weight_kg,
       reps: set.reps,
       rpe: set.rpe,
+      ...(set.duration_seconds != null && { durationS: set.duration_seconds }), // timed holds
     };
     await ctx.runMutation(internal.analyses.setLinked, { id: a.analysisId, linked });
     return linked;

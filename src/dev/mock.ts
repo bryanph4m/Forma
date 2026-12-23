@@ -25,6 +25,7 @@ const CHECKS: Record<string, unknown[]> = {
 const MINE = [
   { _id: "e1", key: "t:curl", templateId: "curl", title: "Bicep Curl (Dumbbell)", thumbnailUrl: null },
   { _id: "e2", key: "t:pullapart", templateId: "pa", title: "Banded Pull Apart", thumbnailUrl: null, custom: true },
+  { _id: "e3", key: "t:running", templateId: "run", title: "Running", thumbnailUrl: null },
 ];
 const DATA: Record<string, (args: Record<string, unknown>) => unknown> = {
   "auth:me": () => ({ username: "lifter", units: "kg", ai: true }),
@@ -33,7 +34,7 @@ const DATA: Record<string, (args: Record<string, unknown>) => unknown> = {
   "exercises:get": (a) => MINE.find((e) => e.key === a.key) ?? null,
   "exercises:builtin": () => null,
   "exercises:amAdmin": () => false,
-  "exercises:search": (a) => ["Lateral Raise (Dumbbell)", "Lat Pulldown (Cable)", "Leg Press (Machine)", "Lunge (Dumbbell)"]
+  "exercises:search": (a) => ["Lateral Raise (Dumbbell)", "Leg Press (Machine)", "Plank", "Bird Dog", "Running", "Power Clean", "Russian Twist (Weighted)"]
     .filter((t) => t.toLowerCase().includes(String(a.q ?? "").toLowerCase())).map((title, i) => ({ templateId: `s${i}`, title, thumbnailUrl: null })),
   "ai:builtinRules": () => null,
   "analyses:list": (a) => CHECKS[String(a.lift)] ?? [],

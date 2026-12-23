@@ -44,7 +44,7 @@ export function Check({ lift }: { lift: string }) {
       );
       const a = analyze(run, { profile: ex?.profile ?? null, reference: ex?.reference ?? null });
       if (!a.camera.ok) return setProblems(byImportance(a.camera.problems));
-      if (!a.reps.length) return setError("No reps found. Film the whole set, starting before the first rep.");
+      if (!a.reps.length) return setError(ex?.profile?.hold ? "Forma couldn't find the hold. Film from the side with your whole body in frame, and hold for at least 2 seconds." : "No reps found. Film the whole set, starting before the first rep.");
       const id = await save({ sessionToken: token!, lift, clip: file!.name, side: a.track.side, breakdownRep: a.breakdownRep, reps: a.stored });
       // In memory at once, written to the phone's storage in the background: the result never waits on storage.
       void keepClip(id, file!, run).catch(() => {});

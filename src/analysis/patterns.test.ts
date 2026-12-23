@@ -29,7 +29,7 @@ test("Hevy titles map to the right pattern, and cardio, holds and unknowns to no
     ["Skullcrusher (Barbell)", "tricepsOverhead"], ["Triceps Dip", "dip"], ["Hip Thrust (Barbell)", "hipThrust"],
     ["Romanian Deadlift (Barbell)", "hingeTop"], ["Deadlift (Trap bar)", "hingeFloor"], ["Goblet Squat", "squat"],
     ["Front Squat", "squat"], ["Bulgarian Split Squat (Dumbbell)", "lunge"], ["Hanging Leg Raise", "legRaise"],
-    ["Hanging Knee Raise", "kneeRaise"], ["Leg Extension (Machine)", "legExtension"], ["Plank", null], ["Running", null],
+    ["Hanging Knee Raise", "kneeRaise"], ["Leg Extension (Machine)", "legExtension"], ["Plank", "plank"], ["Running", null],
     ["Jump Squat", null], ["Face Pull", "facePull"],
     ["Standing Calf Raise (Barbell)", "calfRaise"], ["Seated Calf Raise", "calfRaiseSeated"], ["Single Leg Standing Calf Raise", "calfRaiseSingle"],
     ["Calf Press (Machine)", "calfPress"], ["Shrug (Dumbbell)", "shrug"], ["Jump Shrug", null],

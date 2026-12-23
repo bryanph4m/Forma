@@ -130,7 +130,7 @@ test("every metric has the phrases it needs, with no numbers", () => {
 
 test("no summary shows a number with a unit, or the words the result screen avoids", () => {
   const texts: string[] = [];
-  for (const p of ALL)
+  for (const p of ALL.filter((x) => !x.hold)) // a hold's time is its result: "You held a straight plank for 38 s" (see holds.test.ts)
     for (const m of p.metrics) {
       const judge: Judge = { profile: p, reference: null };
       const fs: Finding[] = [];

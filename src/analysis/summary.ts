@@ -140,8 +140,25 @@ function cameraFix(reps: StoredRep[], judge: Judge, camera?: CameraProblem[]) {
   return metricDef(judge.profile, missing ?? "")?.cue?.filming ?? "Keep your whole body in frame for the whole set.";
 }
 
+/**
+ * A timed hold in words: how long the position held, and when and how it broke. The one place a sentence shows a
+ * number with a unit: the time is the result itself (Bryan, Dec 22: "You held a straight plank for 38 s").
+ */
+function summarizeHold(reps: StoredRep[], judge: Judge, camera?: CameraProblem[]): Summary {
+  const what = judge.profile!.hold!.what, r = reps[0];
+  const none = (headline: string): Summary => ({ headline, brief: headline, fix: cameraFix(reps, judge, camera), faults: [], rep: r ? 0 : null, total: reps.length, checked: 0 });
+  if (!r) return none(`Forma couldn't find ${what} in this video.`);
+  if (r.status === "cant_assess") return none("Forma couldn't check this hold.");
+  const sec = (k: string) => Math.round(r.values[k] ?? 0);
+  if (r.status === "pass") { const h = `You held ${what} for ${sec("held")} s.`; return { headline: h, brief: h, fix: null, faults: [], rep: 0, total: 1, checked: 1 }; }
+  const f = r.findings[0], w = wordsOf(judge, f, r.values), good = sec("good");
+  const sentence = good < 1 ? `${cap(w.phrase)} from the start of the hold.` : `You held ${what} for ${good} s. From ${good} s, ${w.phrase}.`;
+  return { headline: sentence, brief: sentence, fix: w.fix, faults: [{ key: w.key, finding: f, reps: [0], rep: 0, sentence, fix: w.fix }], rep: 0, total: 1, checked: 1 };
+}
+
 /** Headline, fix, the main faults and the rep to show, from the stored reps. camera: the camera check's problems, if known. */
 export function summarize(reps: StoredRep[], judge: Judge, camera?: CameraProblem[]): Summary {
+  if (judge.profile?.hold) return summarizeHold(reps, judge, camera);
   const total = reps.length;
   const statuses = reps.map((r) => r.status);
   const checked = statuses.filter((s) => s !== "cant_assess").length;

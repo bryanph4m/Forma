@@ -41,6 +41,7 @@ export function LiftPage({ lift }: { lift: string }) {
               <p className="muted small">{ex.custom ? "Film 2 to 5 reps of your best form first. Later sets are judged against it." : "Forma has no rules for this one yet. Record your own reference to check it."}</p>
             </div>}
 
+        {ex.state.kind === "cant" ? <RemoveButton exerciseKey={lift} /> : <>
         <div className="tabs" role="tablist">
           {(["summary", "history", "how"] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === "summary" ? "Summary" : t === "history" ? "History" : "How to"}</button>
@@ -70,7 +71,8 @@ export function LiftPage({ lift }: { lift: string }) {
           </ul>
         ))}
 
-        {tab === "how" && (ex.state.kind === "cant" ? <p className="muted">{ex.state.reason}</p> : <HowTo ex={ex} ready={ready} />)}
+        {tab === "how" && <HowTo ex={ex} ready={ready} />}
+        </>}
       </main>
     </>
   );
@@ -78,9 +80,7 @@ export function LiftPage({ lift }: { lift: string }) {
 
 function HowTo({ ex, ready }: { ex: ExerciseInfo; ready: boolean }) {
   const { token } = useSession();
-  const remove = useMutation(api.exercises.remove);
   const clearOwn = useMutation(api.exercises.clearReference);
-  const [confirming, setConfirming] = useState(false);
   const view = ex.profile?.view ?? ex.reference?.view ?? null;
   const metrics = ex.profile?.metrics.filter((m) => !m.rule.experimental) ?? [];
 
@@ -127,14 +127,21 @@ function HowTo({ ex, ready }: { ex: ExerciseInfo; ready: boolean }) {
 
       {(ex.source === null || (ex.source === "ai" && !ex.aiApproved)) && <DraftRules lift={ex.key} redraft={ex.source === "ai"} custom={ex.custom} />}
 
-      {!isLift(ex.key) && (
-        <button className="danger block" onClick={async () => {
-          if (!confirming) return setConfirming(true);
-          await remove({ sessionToken: token!, key: ex.key });
-          go("");
-        }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
-      )}
+      {!isLift(ex.key) && <RemoveButton exerciseKey={ex.key} />}
     </div>
+  );
+}
+
+function RemoveButton({ exerciseKey }: { exerciseKey: string }) {
+  const { token } = useSession();
+  const remove = useMutation(api.exercises.remove);
+  const [confirming, setConfirming] = useState(false);
+  return (
+    <button className="danger block" onClick={async () => {
+      if (!confirming) return setConfirming(true);
+      await remove({ sessionToken: token!, key: exerciseKey });
+      go("");
+    }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
   );
 }
 

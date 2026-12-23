@@ -7,6 +7,8 @@ export type Rep = {
   turn: number; // bottom for squat/bench, lockout for deadlift
   end: number;
   concentricS: number; // fatigue signal only, never a form fault
+  /** Timed holds only: form broke at `turn` (otherwise turn is just the middle of the hold). */
+  broke?: boolean;
 };
 
 export const MIN_PROMINENCE_SHINS = 0.25;

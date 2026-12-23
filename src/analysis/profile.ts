@@ -77,6 +77,8 @@ export type Profile = {
    * side moves more than twice as much. "still": the side whose point moves least (a pistol squat's standing leg).
    */
   pickSide?: { by: PointRef; pick: "still" };
+  /** A timed hold instead of reps (see holdReps): what being in position means, and the hold's name for sentences. */
+  hold?: Hold;
   metrics: MetricDef[];
   setup: string;
   cantSee: string;
@@ -242,8 +244,44 @@ const spread = (xs: (number | null)[]) => {
 /** A smaller signal than this (in torso lengths) is a still limb's jitter, not reps (adaptive signals only). */
 export const MIN_SIGNAL_TORSOS = 0.06;
 
+/** In position for a hold: every condition passes. `what` names the hold in sentences ("a straight plank"). */
+export type Hold = { what: string; enter: { measure: Measure; min?: number; max?: number }[] };
+export const HOLD_MIN_S = 2, HOLD_GAP_S = 0.5, HOLD_BREAK_S = 1;
+
+/**
+ * A timed hold as one rep: the longest stretch in position (gaps up to 0.5 s, at least 2 s), its turn the first
+ * frame where a rule fails for a full second (broke), otherwise the middle. Its metrics are read at the turn.
+ */
+export function holdReps(t: Track, p: Profile): Rep[] {
+  const pass = (m: { measure: Measure; min?: number; max?: number }, i: number) => {
+    const v = measureAt(t, m.measure, i);
+    return v !== null && (m.min === undefined || v >= m.min) && (m.max === undefined || v <= m.max);
+  };
+  const gap = Math.round(HOLD_GAP_S * t.fps);
+  let best: [number, number] | null = null, a = -1, last = -Infinity;
+  for (let i = 0; i < t.pts.hip.length; i++) {
+    if (!p.hold!.enter.every((e) => pass(e, i))) continue;
+    if (i - last > gap + 1) a = i;
+    last = i;
+    if (!best || last - a > best[1] - best[0]) best = [a, last];
+  }
+  if (!best || (best[1] - best[0]) / t.fps < HOLD_MIN_S) return [];
+  const [from, to] = best, need = Math.round(HOLD_BREAK_S * t.fps);
+  let broke: number | null = null;
+  for (const m of p.metrics) {
+    let run = 0;
+    for (let i = from; i <= to && (broke === null || i < broke); i++) {
+      const v = measureAt(t, m.measure, i);
+      run = v !== null && !pass({ measure: m.measure, min: m.rule.min, max: m.rule.max }, i) ? run + 1 : 0;
+      if (run >= need) { broke = i - need + 1; break; }
+    }
+  }
+  return [{ start: from, turn: broke ?? Math.round((from + to) / 2), end: to, concentricS: (to - from) / t.fps, broke: broke !== null }];
+}
+
 /** Reps from the profile's signal: 0.25 shin lengths of prominence, as in the plan; patterns use 40% of the set's own range. */
 export function profileReps(t: Track, p: Profile): Rep[] {
+  if (p.hold) return holdReps(t, p);
   const s = p.signal;
   const sig = signalOf(t, s);
   let minProminence = MIN_PROMINENCE_SHINS * t.lengths.shin;
@@ -285,9 +323,10 @@ export function profileMetrics(t: Track, reps: Rep[], p: Profile): RepInput[] {
   return reps.map((r) => {
     let ok = 0;
     for (let i = r.start; i <= r.end; i++) if (needs.every(([s, j]) => t.sides[s].seen[j][i])) ok++;
+    const held: Record<string, number> = p.hold ? { held: (r.end - r.start) / t.fps, good: ((r.broke ? r.turn : r.end) - r.start) / t.fps } : {};
     return {
       confidence: r.end >= r.start ? ok / (r.end - r.start + 1) : 0,
-      values: Object.fromEntries(p.metrics.map((m) => [m.id, evaluate(t, r, m)])),
+      values: { ...Object.fromEntries(p.metrics.map((m) => [m.id, evaluate(t, r, m)])), ...held },
     };
   });
 }
