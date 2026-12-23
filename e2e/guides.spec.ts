@@ -26,7 +26,7 @@ for (const { slug, title } of guides) {
       const { PROFILES } = await import("/src/analysis/profiles.ts");
       const { patternFor } = await import("/src/analysis/patterns.ts");
       const video = document.createElement("video");
-      video.src = `/guides/${slug}.mp4`;
+      video.src = `/guides/video/${slug}.mp4`; // served from the project folder by the dev server
       document.body.append(video);
       const run = await runPose(video, { clip: slug, model: "lite", delegate: "CPU", fps: 15 }, () => {});
       const lift = ({ "Squat (Barbell)": "squat", "Bench Press (Barbell)": "bench", "Deadlift (Barbell)": "deadlift" } as Record<string, keyof typeof PROFILES>)[title];

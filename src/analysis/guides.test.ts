@@ -27,7 +27,7 @@ describe("guide mannequins pass Forma's own rules", () => {
     it(`${g.title} (${g.clip})`, () => {
       // The video is shown for exactly this Hevy title, and it exists.
       expect(g.clip).toBe(guideSlug(g.title));
-      expect(existsSync(`public/guides/${g.clip}.mp4`) && existsSync(`public/guides/${g.clip}.jpg`)).toBe(true);
+      expect(existsSync(`public/guides/${g.clip}.webp`) && existsSync(`public/guides/${g.clip}.jpg`)).toBe(true);
       const profile = judgeFor(g.title);
       expect(profile, "Forma judges this exercise with rules").toBeTruthy();
       const step = Math.round(g.fps / 15);

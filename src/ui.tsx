@@ -200,31 +200,19 @@ export function VideoPick({ onPick, disabled }: { onPick: (f: File) => void; dis
 }
 
 /**
- * The exercise's guide: a grey mannequin doing one rep with good form, from the view to film from. Muted, inline,
- * looping; tap to pause. With Reduce Motion on, or when the phone refuses to autoplay (Low Power Mode), it shows the
- * first frame with a play button. Nothing for exercises without a video: never another exercise's.
+ * The exercise's guide: a grey mannequin doing one rep with good form, from the view to film from, looping like a GIF for
+ * as long as the page is open: an animated image, so there's nothing to tap and iOS plays it in Low Power Mode too.
+ * Under Reduce Motion, its first frame instead. Nothing for exercises without one: never another exercise's.
  */
 export function Guide({ title }: { title: string }) {
-  const slug = guideSlug(title);
   const v = guideVersion(title);
-  const video = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const src = `/guides/${slug}.mp4?v=${v}`;
-  useEffect(() => {
-    const el = video.current;
-    if (!v || !el) return;
-    fetch(src).catch(() => {}); // the whole file once, so the service worker keeps it for offline use
-    el.muted = true;
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) el.play().catch(() => {});
-  }, [v, src]);
   if (!v) return null;
-  const toggle = () => { const el = video.current!; if (el.paused) el.play().catch(() => {}); else el.pause(); };
+  const file = `/guides/${guideSlug(title)}`;
   return (
-    <button className="guide" onClick={toggle} aria-label={playing ? `Pause the ${title} guide` : `Play the ${title} guide`}>
-      <video ref={video} src={src} poster={`/guides/${slug}.jpg?v=${v}`} muted playsInline loop preload="auto"
-        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} aria-hidden />
-      {!playing && <span className="play" aria-hidden>▶</span>}
-    </button>
+    <picture className="guide">
+      <source media="(prefers-reduced-motion: reduce)" srcSet={`${file}.jpg?v=${v}`} />
+      <img src={`${file}.webp?v=${v}`} width={720} height={720} alt={`${title}: one rep with good form, from where to put the phone`} />
+    </picture>
   );
 }
 

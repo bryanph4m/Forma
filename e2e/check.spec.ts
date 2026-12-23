@@ -29,7 +29,7 @@ test("a clip with a lifter goes from choosing the file to the result screen", as
   test.skip(browserName === "webkit", "Playwright's WebKit on Windows decodes no video at all.");
   // The dumbbell curl guide's mannequin (guides/blender/guides.py): one rep, side view, good form; the mock's t:curl
   // is Bicep Curl (Dumbbell).
-  const errors = await choose(page, "public/guides/bicep-curl-dumbbell.mp4", "t:curl");
+  const errors = await choose(page, "guides/video/bicep-curl-dumbbell.mp4", "t:curl");
   await expect(page).toHaveURL(/#\/result\/new\d+$/, { timeout: 90_000 });
   await expect(page.locator(".headline")).toBeVisible();
   console.log("result headline:", await page.locator(".headline").innerText());

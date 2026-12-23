@@ -16,12 +16,12 @@ for (const [k, f] of Object.entries(POSE_FILES)) {
 }
 const POSE_CACHE = `pose-${hash.digest("hex").slice(0, 10)}`;
 
-// Guide videos (guides/blender/guides.py renders them): slug → short content hash, so the app knows which exercises have
-// one and asks for /guides/<slug>.mp4?v=<hash>, a new URL whenever a video is re-rendered.
+// Guides (guides/blender/guides.py renders them): slug → short content hash, so the app knows which exercises have one
+// and asks for /guides/<slug>.webp?v=<hash>, a new URL whenever a guide is re-rendered.
 const GUIDES: Record<string, string> = {};
 for (const f of existsSync("public/guides") ? readdirSync("public/guides") : []) {
-  if (!f.endsWith(".mp4")) continue;
-  const slug = f.slice(0, -4);
+  if (!f.endsWith(".webp")) continue;
+  const slug = f.slice(0, -5);
   const h = createHash("sha256").update(readFileSync(`public/guides/${f}`));
   if (existsSync(`public/guides/${slug}.jpg`)) h.update(readFileSync(`public/guides/${slug}.jpg`));
   GUIDES[slug] = h.digest("hex").slice(0, 8);
@@ -67,11 +67,10 @@ export default defineConfig({
             options: { cacheName: POSE_CACHE, cacheableResponse: { statuses: [200] } },
           },
           {
-            // Guide videos: the page fetches each one whole when it opens (Guide in ui.tsx); the video element's range
-            // requests are then answered from that copy, offline too. Each URL carries its content hash.
+            // Guides load with the page that shows them, then stay for offline use. Each URL carries its content hash.
             urlPattern: ({ url }) => url.pathname.startsWith("/guides/"),
             handler: "CacheFirst",
-            options: { cacheName: "guides", cacheableResponse: { statuses: [200] }, rangeRequests: true, expiration: { maxEntries: 400 } },
+            options: { cacheName: "guides", cacheableResponse: { statuses: [200] }, expiration: { maxEntries: 400 } },
           },
         ],
       },

@@ -1,9 +1,9 @@
 """Forma's exercise guide videos: a grey MPFB mannequin doing one controlled rep, rendered in Blender.
 
 Run:  blender -b --python guides/blender/guides.py -- <slug> [<slug> ...] [--frames 0,40] [--out DIR]
-Out:  public/guides/<slug>.mp4 (muted H.264, 720 px, 30 fps, loops) and public/guides/<slug>.jpg (first frame),
-      plus guides/out/<slug>.json: the figure's joint positions on every frame, for checking the form with Forma's
-      own analysis (scripts/check-guides.ts).
+Out:  public/guides/<slug>.webp (animated, loops forever like a GIF, 720 px, 30 fps) and public/guides/<slug>.jpg
+      (first frame); guides/video/<slug>.mp4 (the same frames, for the MediaPipe check); guides/landmarks/<slug>.json
+      (the figure's joints as MediaPipe's 33 points on every frame, checked by src/analysis/guides.test.ts).
 
 Everything is original: the figure is MPFB's base human (CC0), the motion is key poses written here, the equipment is
 built from primitives. Nothing is traced or copied from Hevy's animations.
@@ -613,12 +613,20 @@ def render(slug, frames_only=None, out_dir=None):
         scene.render.filepath = os.path.join(tmp, f"{i:04d}.png")
         bpy.ops.render.render(write_still=True)
     if frames_only is None:
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", os.path.join(tmp, "%04d.png"),
-                        "-c:v", "libx264", "-preset", "veryslow", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-                        "-an", os.path.join(out, f"{slug}.mp4")], check=True)
+        frames_in = os.path.join(tmp, "%04d.png")
+        # What the app shows: an animated WebP that loops forever like a GIF (an image, so iOS plays it in Low Power
+        # Mode too, with nothing to tap), about 300 KB; and the first frame, shown instead under Reduce Motion.
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", frames_in, "-c:v", "libwebp_anim",
+                        "-quality", "88", "-compression_level", "6", "-preset", "picture", "-loop", "0", "-an",
+                        os.path.join(out, f"{slug}.webp")], check=True)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", os.path.join(tmp, "0000.png"), "-q:v", "4",
                         os.path.join(out, f"{slug}.jpg")], check=True)
-
+        # The same frames as a video, for checking them with MediaPipe in a browser (e2e/guides.spec.ts). Not shipped.
+        video_dir = os.path.join(ROOT, "guides", "video")
+        os.makedirs(video_dir, exist_ok=True)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", str(FPS), "-i", frames_in, "-c:v", "libx264",
+                        "-preset", "veryslow", "-crf", "20", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an",
+                        os.path.join(video_dir, f"{slug}.mp4")], check=True)
 
 if __name__ == "__main__":
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
