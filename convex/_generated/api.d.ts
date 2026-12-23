@@ -8,6 +8,8 @@
  * @module
  */
 
+import type * as ai from "../ai.js";
+import type * as aiRules from "../aiRules.js";
 import type * as analyses from "../analyses.js";
 import type * as auth from "../auth.js";
 import type * as crypto from "../crypto.js";
@@ -24,6 +26,8 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  ai: typeof ai;
+  aiRules: typeof aiRules;
   analyses: typeof analyses;
   auth: typeof auth;
   crypto: typeof crypto;

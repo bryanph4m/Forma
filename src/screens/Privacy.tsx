@@ -1,6 +1,7 @@
 // Privacy notice (required by Hevy's developer terms). Keep it in step with what the code does.
 
-const UPDATED = "December 20, 2026 (added exercises and references)";
+const UPDATED = "December 22, 2026 (added optional AI coaching with Claude)";
+const ANTHROPIC_RETENTION = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
 const REPO = "https://github.com/bryanph4m/Forma";
 
 const STORED: [string, string, string][] = [
@@ -12,7 +13,8 @@ const STORED: [string, string, string][] = [
   ["Your Hevy user ID and username", "Forma's database", "You disconnect"],
   ["Access tokens for your Hevy account (encrypted)", "Forma's database", "You disconnect, or Hevy stops accepting them"],
   ["A log of what Forma added to Hevy: note text, routine summary, Hevy IDs", "Forma's database", "You disconnect"],
-  ["Your kg/lb setting", "Forma's database", "You disconnect"],
+  ["Your kg/lb setting, whether AI coaching is on, and how many AI requests you made today", "Forma's database", "You disconnect"],
+  ["If you use AI coaching: Claude's summary and note for a check, and rules Claude drafted for an exercise", "Forma's database", "You delete the check or exercise, or disconnect"],
   ["A random sign-in token for this phone", "Your phone's browser storage", "You disconnect or clear Forma's data"],
 ];
 
@@ -57,10 +59,17 @@ export function Privacy() {
       <ul>
         <li><b>Convex</b> hosts Forma's database and server code.</li>
         <li><b>Vercel</b> serves the app's files. Like any web host, both may keep standard server logs, such as IP addresses.</li>
-        <li><b>No AI provider</b> receives any of your data. Forma's coaching text comes from fixed rules, not an AI model.</li>
+        <li>
+          <b>Anthropic</b>, only if you turn on AI coaching in Settings (it's off by default), and only when you tap a Claude button.
+          Forma then sends Anthropic's Claude API what that request needs: for a summary, the exercise name and the check's per-rep
+          results plus the linked set's weight, reps and RPE; for drafted rules, the exercise name; for a trend explanation, the
+          exercise name and each linked check's date, share of estimated 1RM, reps, RPE and breakdown rep. Never your videos, pose
+          landmarks, Hevy login or username. Anthropic doesn't train its models on this data and <a href={ANTHROPIC_RETENTION}>deletes it within 30 days</a>.
+          Without AI coaching, Forma's coaching text comes from fixed rules.
+        </li>
         <li>No analytics, no ads, and your data is never sold or used to train AI.</li>
       </ul>
-      <p>If Forma ever adds an AI feature or cloud video backup, this page will name the provider and how long it keeps data before that feature ships.</p>
+      <p>If Forma ever adds cloud video backup, this page will name the provider and how long it keeps data before that feature ships.</p>
 
       <h3>Deleting your data</h3>
       <ul>

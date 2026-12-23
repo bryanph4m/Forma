@@ -39,7 +39,7 @@ export const me = query({
   args: { sessionToken: v.string() },
   handler: async (ctx, { sessionToken }) => {
     const user = await sessionUser(ctx, sessionToken);
-    return user && { username: user.username, units: user.units ?? "kg" };
+    return user && { username: user.username, units: user.units ?? "kg", ai: !!user.ai };
   },
 });
 

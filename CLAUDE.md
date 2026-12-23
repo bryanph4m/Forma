@@ -46,6 +46,11 @@ These settle points the plan left open. They override the plan where they differ
     - Coverage: 256 of 451 built-ins (57%) map to one of 32 patterns via `classify(title)`. Calf raises (standing, seated), shrugs, and flyes (lying dumbbell, pec deck/cable, upright reverse fly) were added Dec 20; flyes are front view, judged by wrist spread ÷ shoulder width. Deliberately unsupported: single-leg calf raises, single-arm and bent-over or chest-supported flyes, calf press machines. Not yet covered: kickbacks, upright rows, sit-ups, leg press.
     - Admin: `ADMIN_HEVY_USER_IDS` is set to Bryan's Hevy user id on the dev deployment.
 - **Bench and deadlift are enabled (Dec 20)** as profiles from the plan's tables. Their pages say the rules are unvalidated drafts until real clips confirm them (`VALIDATED` in `src/analysis/analyze.ts`). The bench touch point and deadlift hips-shoot-up use drift only until the mannequin values exist.
+- **AI coaching with Claude (Bryan, Dec 22). Overrides "no LLM in v1".** Paid Anthropic API key (Bryan's), held only in the Convex env var `ANTHROPIC_API_KEY` (optional; AI is unavailable until it's set). Model `claude-sonnet-5-5` (Bryan's choice), structured outputs, server-side refusal fallbacks (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`), effort low for text, medium for rules. Off by default, turned on per user in Settings (`users.ai`); nothing is sent until the user taps a Claude button. 40 Claude calls per user per day. Code: `convex/ai.ts`, `convex/aiRules.ts`.
+  - **Coaching summary** per check (Result screen), stored on the analysis (`analyses.ai`). Its note replaces the rule-based pinned-note text when AI is on; the approval card says Claude wrote it.
+  - **AI-drafted rules** for exercises with no pattern (custom ones included): Claude gets only the exercise name and returns a flat draft (`draftSchema`) that maps onto the profile engine; `checkDraft` rejects anything the engine can't run (one retry with the errors). Stored per user (`exercises.aiRules`); an admin can approve a built-in's draft for everyone (`builtinRules`). Resolution: own reference → Forma's reference → pattern → approved AI rules → own AI draft → none. Shown as unvalidated.
+  - **Trend explanation** on the Lift page, only with 5+ usable linked checks, computed server-side from Hevy history, always stating the sample count.
+  - Sent to Anthropic: exercise names, per-rep results, the linked set's weight/reps/RPE, trend points. Never video, landmarks, tokens or usernames. Anthropic deletes API data within 30 days and doesn't train on it (privacy.claude.com, checked Dec 22). The privacy page says so.
 - **Framework layout (Dec 20):** `src/analysis/profile.ts` (engine), `profiles.ts` (squat, bench, deadlift configs), `generic.ts` (reference engine), `analyze.ts` (dispatch by exercise key); `convex/exercises.ts` (added exercises, references, search); `src/screens/{AddExercise,Reference}.tsx`.
 
 ### Hevy OAuth facts (developers.hevy.com/authentication, read Dec 18)
@@ -78,7 +83,7 @@ Build a free web app that people add to their iPhone Home Screen. It analyzes ba
 | Ideal form | Joint-angle limits drafted to match Hevy's mannequin; you verify each against the animation in Hevy | The API returns only a still thumbnail per exercise, and the animation belongs to Hevy |
 | Hevy use | Link the set (weight, reps, RPE), trends from exercise history, write-back after approval | Your call (a, b and c) |
 | Feedback | Replay with skeleton overlay that opens on the first breakdown rep | Your call |
-| Coaching text | Rule-based cue library, no LLM in v1 | Free; no AI provider ever receives Hevy data |
+| Coaching text | Rule-based cue library; optional Claude coaching (opt-in, Dec 22) | Rules are free and need no provider; Claude adds summaries, drafted rules and trend explanations for users who turn it on |
 | Video storage | Kept on the phone in the app's own storage, with export to Files | Free, and the video never leaves the device |
 | Budget | $0: pose model runs on the phone, Convex free tier, free static hosting | Your call; LLM and paid backend come later |
 

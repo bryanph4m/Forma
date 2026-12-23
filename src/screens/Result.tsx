@@ -5,7 +5,7 @@ import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { formatWeight, NOTE_MAX, ROUTINE } from "../../convex/shared";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
-import { cueOf, faultText, formatMetric } from "../analysis/cues";
+import { cueOf, faultText, formatMetric, metricDef } from "../analysis/cues";
 import { loadClip, removeClip, type Clip } from "../clips";
 import { useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, installed, message, useSession } from "../session";
@@ -26,7 +26,7 @@ export function Result({ id }: { id: string }) {
   if (a === undefined) return <p className="card muted">Loading…</p>;
   if (a === null) return <p className="card">This check doesn't exist or belongs to another account.</p>;
   if (!ex) return <p className="card muted">Loading…</p>;
-  const against = ex.source === "expert" ? "Hevy's demo form" : ex.source === "pattern" ? `Forma's standard ${ex.patternName} rules` : ex.source === "forma" ? "Forma's reference" : "your reference";
+  const against = againstText(ex);
 
   const units = me?.units ?? "kg";
   const sel = picked ?? a.breakdownRep ?? 0;
@@ -68,6 +68,8 @@ export function Result({ id }: { id: string }) {
         </p>
       </section>
 
+      {me?.ai && <AiSummary a={a} ex={ex} />}
+
       <HevyPanel a={a} ex={ex} units={units} />
 
       <p className="row">
@@ -76,6 +78,61 @@ export function Result({ id }: { id: string }) {
         </button>
       </p>
     </>
+  );
+}
+
+const againstText = (ex: ExerciseInfo) =>
+  ex.source === "expert" ? "Hevy's demo form"
+  : ex.source === "pattern" ? `Forma's standard ${ex.patternName} rules`
+  : ex.source === "ai" ? `${ex.patternName} rules Claude drafted`
+  : ex.source === "forma" ? "Forma's reference" : "your reference";
+
+/** What Claude gets for a summary: the results as shown on this screen. The server adds the linked set. */
+function factsOf(a: Analysis, ex: ExerciseInfo) {
+  const generic = (r: Analysis["reps"][number]) => ({ reference: ex.reference, values: r.values });
+  const label = (id: string) => metricDef(ex.profile, id)?.label ?? (id.startsWith("dev:") ? `${id.slice(4)} vs reference` : id);
+  const reps = a.reps.map((r, i) => {
+    const values = Object.entries(r.values).filter(([id, v]) => v !== null && !id.startsWith("at:")).map(([id, v]) => `${label(id)} ${formatMetric(ex.profile, id, v!)}`).join("; ");
+    const faults = r.findings.map((f) => `${faultText(ex.profile, f, generic(r))} (${formatMetric(ex.profile, f.metric, f.value)}, ${f.reason === "limit" ? "limit" : "allowed up to"} ${formatMetric(ex.profile, f.metric, f.bound)})`).join("; ");
+    return `Rep ${i + 1}: ${r.status === "cant_assess" ? "can't assess" : r.status}, tracking confidence ${Math.round(r.confidence * 100)}%, concentric ${r.concentricS.toFixed(2)} s. ${values}${faults ? `. Faults: ${faults}` : ""}`;
+  });
+  const cue = a.breakdownRep !== null ? cueOf(ex.profile, a.reps[a.breakdownRep].findings[0].metric) : undefined;
+  return [
+    `Exercise: ${ex.title}. Judged against ${againstText(ex)}. Filmed from the ${a.side}.`,
+    `Forma counted ${a.reps.length} reps. ${a.breakdownRep !== null ? `First breakdown: rep ${a.breakdownRep + 1}.` : "No breakdown."}`,
+    ...reps,
+    cue ? `Forma's rule-based cue for that fault: ${cue.cue}` : "",
+    `What this camera view can't see: ${ex.cantSee}`,
+  ].join("\n").slice(0, 6000);
+}
+
+function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
+  const { token } = useSession();
+  const summarize = useAction(api.ai.summarize);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  return (
+    <section className="card">
+      <h2>Coach's summary</h2>
+      {a.ai ? (
+        <>
+          <p>{a.ai.summary}</p>
+          <p className="muted">Written by Claude (Anthropic's AI) from the results above. It can be wrong; the measurements are what count.</p>
+        </>
+      ) : (
+        <>
+          <p className="muted">Claude can turn these results into a short summary and a cue for your pinned note. Forma sends the results and the linked set, never the video.</p>
+          <button disabled={busy} onClick={async () => {
+            setBusy(true);
+            setError(undefined);
+            try { await summarize({ sessionToken: token!, analysisId: a._id, facts: factsOf(a, ex) }); }
+            catch (e) { setError(message(e)); }
+            finally { setBusy(false); }
+          }}>{busy ? "Writing…" : "Summarize with Claude"}</button>
+        </>
+      )}
+      {error && <p className="error">{error}</p>}
+    </section>
   );
 }
 
@@ -92,7 +149,7 @@ function RepFindings({ ex, rep, index, reps }: { ex: ExerciseInfo; rep: Analysis
           : "One of the measurements couldn't be taken on this rep."}
       </p>
     );
-  if (rep.status === "pass") return <p><b>Rep {index + 1}:</b> within {ex.source === "expert" ? "Hevy's demo range" : ex.source === "pattern" ? "Forma's standard ranges" : "the reference's range"} on every measured point. Tracking confidence {conf}.</p>;
+  if (rep.status === "pass") return <p><b>Rep {index + 1}:</b> within {ex.source === "expert" ? "Hevy's demo range" : ex.source === "pattern" ? "Forma's standard ranges" : ex.source === "ai" ? "the drafted rules' ranges" : "the reference's range"} on every measured point. Tracking confidence {conf}.</p>;
   return (
     <ul className="findings">
       {rep.findings.map((f) => {
@@ -227,23 +284,25 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
 
 // ---------- Approval cards: show exactly what gets written, then write only on "Add to Hevy" ----------
 
-export function noteText(a: Analysis, units: Units, ex: ExerciseInfo) {
+export function noteText(a: Analysis, units: Units, ex: ExerciseInfo, useAi = false) {
   const f = a.reps[a.breakdownRep!].findings[0];
   const cue = cueOf(ex.profile, f.metric);
   const l = a.linked;
   const set = l && l.weightKg !== null && l.reps !== null ? ` at ${formatWeight(l.weightKg, units)} × ${l.reps}` : "";
   const when = formatDate(l ? l.workoutStart : a._creationTime);
+  if (useAi && a.ai) return `Forma check ${when}${set}: ${a.ai.note}`.slice(0, NOTE_MAX);
   return `Forma check ${when}: ${capitalize(faultText(ex.profile, f, { reference: ex.reference, values: a.reps[a.breakdownRep!].values }))} from rep ${a.breakdownRep! + 1} of ${a.reps.length}${set}. ${cue ? `Cue: ${cue.cue}` : ex.source === "yours" ? "Compared with your reference." : "Compared with Forma's reference."}`.slice(0, NOTE_MAX);
 }
 
 function PinCard({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units }) {
-  const { token } = useSession();
+  const { token, me } = useSession();
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const pin = useAction(api.hevy.pinNote);
   const undo = useAction(api.hevy.undo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const text = noteText(a, units, ex);
+  const byClaude = !!(me?.ai && a.ai);
+  const text = noteText(a, units, ex, byClaude);
   // State comes from Forma's write log, so it survives closing the app.
   const active = writes?.find((w) => w.kind === "pinned_note" && w.lift === a.lift && !w.undone);
   const pinned = active?.content === text;
@@ -259,7 +318,7 @@ function PinCard({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units
       <h3>Pin this cue in Hevy</h3>
       <blockquote>{text}</blockquote>
       <p className="muted">
-        Where: pinned to {ex.title} in Hevy, shown every time you log it.
+        {byClaude ? "Cue written by Claude. " : ""}Where: pinned to {ex.title} in Hevy, shown every time you log it.
         {active && !pinned ? " Replaces the text of Forma's current note there." : ""} You can undo this from Forma.
       </p>
       {writes === undefined ? null : pinned ? (

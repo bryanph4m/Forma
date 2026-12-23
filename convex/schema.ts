@@ -44,6 +44,8 @@ export default defineSchema({
     hevyUserId: v.string(),
     username: v.string(),
     units: v.optional(v.union(v.literal("kg"), v.literal("lb"))), // display only; everything is stored in kg
+    ai: v.optional(v.boolean()), // AI coaching opted in (off by default)
+    aiDay: v.optional(v.object({ day: v.string(), calls: v.number() })), // daily cap on Claude calls
   }).index("by_hevy_user", ["hevyUserId"]),
 
   // One form check: per-rep results only. Video and landmarks stay on the phone.
@@ -72,6 +74,7 @@ export default defineSchema({
       }),
     ),
     linked: v.optional(linkedSet),
+    ai: v.optional(v.object({ summary: v.string(), note: v.string() })), // Claude's coaching summary and pinned-note text
   }).index("by_user_lift", ["userId", "lift"]),
 
   // Generic exercises a user added, with the reference that judges their sets.
@@ -83,12 +86,19 @@ export default defineSchema({
     thumbnailUrl: v.union(v.string(), v.null()),
     custom: v.optional(v.boolean()), // the user's own Hevy exercise: needs their reference
     reference: v.optional(reference), // built-ins: the user's optional override of Forma's reference
+    aiRules: v.optional(v.string()), // JSON of a Draft (convex/aiRules.ts) Claude wrote, checked with checkDraft
   }).index("by_user_key", ["userId", "key"]),
 
   // Forma's filmed references for Hevy's built-in exercises (from Bryan's own clips; replace patterns).
   builtinReferences: defineTable({
     templateId: v.string(),
     reference,
+  }).index("by_template", ["templateId"]),
+
+  // Claude-drafted rules Forma's maintainers approved for a built-in exercise without a pattern.
+  builtinRules: defineTable({
+    templateId: v.string(),
+    rules: v.string(), // JSON of a Draft
   }).index("by_template", ["templateId"]),
 
   // Every write to Hevy, after the user approved it on an approval card.

@@ -28,7 +28,14 @@ export function LiftPage({ lift }: { lift: string }) {
         {isLift(lift) && !VALIDATED[lift] && (
           <p className="warn">These rules are drafts from Forma's plan and haven't been checked against real clips yet. Treat results as experimental.</p>
         )}
-        {ex.source !== "expert" && <p className={ex.source === "pattern" ? "warn" : undefined}>{judgeLine(ex)}</p>}
+        {ex.source !== "expert" && <p className={ex.source === "pattern" || ex.source === "ai" ? "warn" : undefined}>{judgeLine(ex)}</p>}
+        {ex.source === "ai" && ex.profile && (
+          <ul className="muted">{ex.profile.metrics.map((m) => {
+            const u = (n: number) => `${n}${m.unit === "°" ? "°" : ` ${m.unit}`}`;
+            const parts = [m.rule.min !== undefined && `at least ${u(m.rule.min)}`, m.rule.max !== undefined && `at most ${u(m.rule.max)}`, m.rule.drift && `no more than ${u(Math.abs(m.rule.drift))} off rep 1`];
+            return <li key={m.id}>{m.label}: {parts.filter(Boolean).join(", ")}</li>;
+          })}</ul>
+        )}
         <div className="row">
           {ready && <button onClick={() => go(`check/${lift}`)}>Check form</button>}
           {ex.source !== "expert" && (
@@ -40,6 +47,7 @@ export function LiftPage({ lift }: { lift: string }) {
             <button className="secondary" onClick={() => clearOwn({ sessionToken: token!, key: lift })}>Go back to Forma's reference</button>
           )}
         </div>
+        {(ex.source === null || (ex.source === "ai" && !ex.aiApproved)) && <DraftRules lift={lift} redraft={ex.source === "ai"} custom={ex.custom} />}
       </section>
 
       <Trend lift={lift} />
@@ -73,6 +81,42 @@ export function LiftPage({ lift }: { lift: string }) {
           }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
         </p>
       )}
+    </>
+  );
+}
+
+/** Claude drafts rules for an exercise Forma has no pattern for (AI coaching only). Admins can approve a built-in's draft for everyone. */
+function DraftRules({ lift, redraft, custom }: { lift: string; redraft: boolean; custom: boolean }) {
+  const { token, me } = useSession();
+  const draft = useAction(api.ai.draftRules);
+  const approve = useMutation(api.ai.approveRules);
+  const admin = useQuery(api.exercises.amAdmin, token ? { sessionToken: token } : "skip");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string>();
+  const [error, setError] = useState<string>();
+  if (!me?.ai) return redraft ? null : <p className="muted">Or turn on AI coaching in Settings, and Claude can draft rules for this exercise.</p>;
+  const run = (fn: () => Promise<void>) => async () => {
+    setBusy(true);
+    setError(undefined);
+    setNote(undefined);
+    try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <div className="row">
+        <button className="secondary" disabled={busy} onClick={run(async () => {
+          const r = await draft({ sessionToken: token!, key: lift });
+          if (!r.supported) setNote(`Claude couldn't draft rules for this one: ${r.reason}`);
+        })}>{busy ? "Drafting…" : redraft ? "Redraft rules with Claude" : "Draft rules with Claude"}</button>
+        {redraft && admin && !custom && (
+          <button className="secondary" disabled={busy} onClick={run(async () => { await approve({ sessionToken: token!, key: lift }); setNote("Approved: these are now Forma's rules for everyone."); })}>
+            Approve as Forma's rules
+          </button>
+        )}
+      </div>
+      {!redraft && <p className="muted">Claude (Anthropic's AI) gets only the exercise's name. Its rules are a starting point, not checked against real clips.</p>}
+      {note && <p>{note}</p>}
+      {error && <p className="error">{error}</p>}
     </>
   );
 }
@@ -119,6 +163,7 @@ function Trend({ lift }: { lift: string }) {
         <p>Link {MIN_POINTS - usable.length} more {MIN_POINTS - usable.length === 1 ? "check" : "checks"} to a logged Hevy set to see a pattern.</p>
       )}
       {usable.length >= MIN_POINTS && <Scatter points={usable} picked={picked} onPick={setPicked} />}
+      {usable.length >= MIN_POINTS && me?.ai && <Explain lift={lift} n={usable.length} />}
       {usable.length > 0 && (
         <table className="table">
           <thead><tr><th>Date</th><th>Set</th><th>% e1RM</th><th>Breakdown</th></tr></thead>
@@ -135,6 +180,25 @@ function Trend({ lift }: { lift: string }) {
         </table>
       )}
     </section>
+  );
+}
+
+function Explain({ lift, n }: { lift: string; n: number }) {
+  const { token } = useSession();
+  const explain = useAction(api.ai.explainTrend);
+  const [text, setText] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  if (text) return <><p>{text}</p><p className="muted">Written by Claude (Anthropic's AI) from your {n} linked checks. It can be wrong; the chart and table are what count.</p></>;
+  return (
+    <>
+      <button className="secondary" disabled={busy} onClick={async () => {
+        setBusy(true);
+        setError(undefined);
+        try { setText(await explain({ sessionToken: token!, lift })); } catch (e) { setError(message(e)); } finally { setBusy(false); }
+      }}>{busy ? "Thinking…" : "Explain this with Claude"}</button>
+      {error && <p className="error">{error}</p>}
+    </>
   );
 }
 

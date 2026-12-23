@@ -31,6 +31,7 @@ type Env = {
   readonly CONVEX_CLOUD_URL: string;
   readonly CONVEX_SITE_URL: string;
   readonly ADMIN_HEVY_USER_IDS: string | undefined;
+  readonly ANTHROPIC_API_KEY: string | undefined;
   readonly APP_URL: string | undefined;
   readonly HEVY_CLIENT_ID: string | undefined;
   readonly HEVY_CLIENT_SECRET: string | undefined;

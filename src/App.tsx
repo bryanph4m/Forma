@@ -114,7 +114,7 @@ function Lifts() {
       {mine?.map((e) => {
         const j = judgeOf(e);
         // A built-in without a pattern may still have Forma's filmed reference; its page says for sure.
-        return <LiftCard key={e.key} exerciseKey={e.key} title={e.title} thumb={e.thumbnailUrl} profile={j.profile} reference={j.reference} ready={!e.custom || !!j.own} />;
+        return <LiftCard key={e.key} exerciseKey={e.key} title={e.title} thumb={e.thumbnailUrl} profile={j.profile} reference={j.reference} ready={!e.custom || !!j.own || !!j.ai} />;
       })}
       <button className="card lift-card add" onClick={() => go("add")}>
         <span className="thumb plus">+</span>

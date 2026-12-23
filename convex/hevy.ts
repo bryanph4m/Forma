@@ -7,7 +7,7 @@ import type { Infer } from "convex/values";
 import { lift, linkedSet } from "./schema";
 
 type LinkedSet = Infer<typeof linkedSet>;
-type TrendPoint = {
+export type TrendPoint = {
   analysisId: Id<"analyses">;
   date: string;
   weightKg: number | null;
@@ -155,7 +155,7 @@ async function hevyJson<T>(ctx: ActionCtx, userId: Id<"users">, path: string, in
   return (await res.json()) as T;
 }
 
-async function requireUser(ctx: ActionCtx, sessionToken: string): Promise<Id<"users">> {
+export async function requireUser(ctx: ActionCtx, sessionToken: string): Promise<Id<"users">> {
   const userId = await ctx.runQuery(internal.auth.sessionUserId, { sessionToken });
   if (!userId) throw new ConvexError("Not connected to Hevy");
   return userId;
@@ -314,8 +314,10 @@ type HistoryEntry = { workout_start_time: string; set_type: string; weight_kg: n
  */
 export const trend = action({
   args: { sessionToken: v.string(), lift },
-  handler: async (ctx, { sessionToken, lift }): Promise<TrendPoint[]> => {
-    const userId = await requireUser(ctx, sessionToken);
+  handler: async (ctx, { sessionToken, lift }): Promise<TrendPoint[]> => trendPoints(ctx, await requireUser(ctx, sessionToken), lift),
+});
+
+export async function trendPoints(ctx: ActionCtx, userId: Id<"users">, lift: string): Promise<TrendPoint[]> {
     const templateId = await templateFor(ctx, userId, lift);
     const r = await hevyJson<{ exercise_history: HistoryEntry[] }>(ctx, userId, `/v1/exercise_history/${templateId}`);
     const history = r.exercise_history.map((h) => ({ start: h.workout_start_time, setType: h.set_type, weightKg: h.weight_kg, reps: h.reps }));
@@ -337,8 +339,7 @@ export const trend = action({
         assessed: a.reps.filter((x) => x.status !== "cant_assess").length,
       };
     });
-  },
-});
+}
 
 // ---------- (c) Writes, each after the user tapped "Add to Hevy" on an approval card ----------
 

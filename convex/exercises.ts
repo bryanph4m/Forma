@@ -74,7 +74,7 @@ export const builtin = query({
     ctx.db.query("builtinReferences").withIndex("by_template", (q) => q.eq("templateId", templateId)).first(),
 });
 
-const isAdmin = (hevyUserId: string) => (env.ADMIN_HEVY_USER_IDS ?? "").split(",").map((s) => s.trim()).includes(hevyUserId);
+export const isAdmin = (hevyUserId: string) => (env.ADMIN_HEVY_USER_IDS ?? "").split(",").map((s) => s.trim()).includes(hevyUserId);
 
 export const amAdmin = query({
   args: { sessionToken: v.string() },

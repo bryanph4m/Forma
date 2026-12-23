@@ -1,4 +1,5 @@
 import type { Measure, MetricDef, PointRef, Profile, Signal } from "./profile";
+import type { Draft } from "../../convex/aiRules";
 import { measurePoints } from "./profile";
 import type { View } from "./track";
 
@@ -243,3 +244,26 @@ export const patternFor = (title: string): Pattern | null => {
   const id = classify(title);
   return id ? byId.get(id) ?? null : null;
 };
+
+const UNIT_OF_SCALE = { shin: "shins", upperArm: "upper arms", torso: "torsos" } as const;
+
+/** A Claude-drafted rule set (checked with checkDraft) as a pattern the engine runs. */
+export function fromDraft(d: Draft): Pattern {
+  const metrics = d.metrics.map((m): MetricDef => {
+    const p = m.points as PointRef[];
+    const measure: Measure =
+      m.measure === "angle" ? ang(p[0], p[1], p[2])
+      : m.measure === "lean" || m.measure === "elevation" ? { kind: m.measure, from: p[0], to: p[1] }
+      : m.measure === "rise" ? { kind: "y", point: p[0], scale: m.scale! }
+      : { kind: "spanRatio", a: [p[0], p[1]], b: [p[2], p[3]] };
+    const read: Read =
+      m.read === "start" || m.read === "turn" || m.read === "end" ? { at: m.read }
+      : m.measure === "rise" ? riseMax("rep")
+      : { over: "rep", reduce: m.read === "repMax" ? "max" : m.read === "repMin" ? "min" : "range" };
+    const unit = m.measure === "rise" ? UNIT_OF_SCALE[m.scale!] : m.measure === "spanRatio" ? "×" : "°";
+    const r = { ...(m.min !== null && { min: m.min }), ...(m.max !== null && { max: m.max }), ...(m.drift !== 0 && { drift: m.drift }) };
+    return rule(m.id, m.label, measure, read, r, m.fault, m.cue, m.filming, unit);
+  });
+  const signal: Signal = { point: d.signal.point as PointRef, axis: d.signal.axis, startsAt: d.signal.startsAt, ...(d.signal.span && { span: d.signal.span as [PointRef, PointRef] }) };
+  return pattern("ai", d.name, d.view, signal, metrics);
+}

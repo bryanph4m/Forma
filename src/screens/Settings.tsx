@@ -15,6 +15,7 @@ const SCOPES = [
 export function Settings() {
   const { token, me } = useSession();
   const setUnits = useMutation(api.analyses.setUnits);
+  const setAi = useMutation(api.ai.setAi);
   const disconnect = useMutation(api.auth.disconnect);
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const mine = useQuery(api.exercises.list, token ? { sessionToken: token } : "skip");
@@ -50,6 +51,22 @@ export function Settings() {
           ))}
         </div>
         <p className="muted">Hevy stores kg. Forma converts only for display and for the text of pinned notes.</p>
+      </section>
+
+      <section className="card">
+        <h2>AI coaching</h2>
+        <div className="row">
+          {([false, true] as const).map((on) => (
+            <button key={String(on)} className={me.ai === on ? "" : "secondary"} aria-pressed={me.ai === on} onClick={() => setAi({ sessionToken: token!, on })}>
+              {on ? "On" : "Off"}
+            </button>
+          ))}
+        </div>
+        <p className="muted">
+          When on, you can ask Claude, Anthropic's AI, to summarize a check, draft rules for an exercise Forma has no rules for, and explain your trend.
+          Forma sends Anthropic only what each request needs: exercise names, per-rep results, and the linked sets' weight, reps and RPE.
+          Never your videos, your Hevy login or your username. Anthropic deletes it within 30 days and doesn't train on it. Off by default; nothing is sent until you tap a Claude button. <a href="#/privacy">Privacy</a>
+        </p>
       </section>
 
       <section className="card">
