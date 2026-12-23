@@ -1,7 +1,8 @@
-import { useMutation } from "convex/react";
-import { lazy, Suspense, useState, type ReactNode } from "react";
+import { useConvex, useMutation } from "convex/react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
+import { sweepClips } from "./clips";
 import { isExerciseKey } from "./exercise";
 import { PoseLab } from "./PoseLab";
 import { AddExercise } from "./screens/AddExercise";
@@ -13,14 +14,20 @@ import { RecordReference } from "./screens/Reference";
 import { Result } from "./screens/Result";
 import { Settings } from "./screens/Settings";
 import { message, setToken, useRoute, useSession } from "./session";
-import { Header, INDEPENDENT, TabBar, type TabId } from "./ui";
+import { Header, INDEPENDENT, RemovalToasts, TabBar, type TabId } from "./ui";
 
 /** Dev only: the result screen in every state with made-up data (#/gallery). Not in production builds. */
 const Gallery = import.meta.env.DEV ? lazy(() => import("./screens/Gallery")) : () => null;
 
 export function App() {
   const [screen, arg, ...rest] = useRoute();
-  const { me } = useSession();
+  const { me, token } = useSession();
+  const convex = useConvex();
+  const signedIn = !!me;
+  // Once per launch: delete videos left on the phone by checks that no longer exist.
+  useEffect(() => {
+    if (signedIn && token) sweepClips((ids) => convex.query(api.analyses.existing, { sessionToken: token, ids })).catch(() => {});
+  }, [signedIn, token, convex]);
 
   let body: ReactNode;
   let tab: TabId | null = "exercises";
@@ -40,6 +47,7 @@ export function App() {
   return (
     <div className={`app${tab ? "" : " no-tabs"}`}>
       {body}
+      <RemovalToasts />
       {tab && <TabBar active={tab} />}
     </div>
   );

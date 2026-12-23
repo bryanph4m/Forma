@@ -66,6 +66,29 @@ export async function removeClip(id: string) {
   } catch { /* no storage: nothing to remove */ }
 }
 
+/** Deletes the videos whose check no longer exists, such as those an exercise removed before Dec 23 left behind.
+ * `existing` answers which ids still exist, or null when it can't tell (no session); then nothing is deleted.
+ * Returns the ids it removed. */
+export async function sweepClips(existing: (ids: string[]) => Promise<string[] | null>) {
+  let d: FileSystemDirectoryHandle;
+  try {
+    d = await (await navigator.storage.getDirectory()).getDirectoryHandle(DIR);
+  } catch {
+    return []; // nothing was ever stored
+  }
+  const ids = new Set<string>();
+  for await (const name of d.keys()) {
+    const m = /^(.+)\.(video|json)$/.exec(name);
+    if (m) ids.add(m[1]);
+  }
+  if (!ids.size) return [];
+  const keep = await existing([...ids]);
+  if (!keep) return [];
+  const gone = [...ids].filter((id) => !keep.includes(id));
+  for (const id of gone) await removeClip(id);
+  return gone;
+}
+
 /** On disconnect: the checks these videos belong to are gone too. */
 export async function clearClips() {
   memory.clear();

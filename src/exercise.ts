@@ -71,13 +71,14 @@ export function judgeOf(e: { title: string; custom?: boolean; reference?: unknow
 
 /** Title, judge and texts for any exercise key. undefined while loading, null if not in the user's list. */
 export function useExercise(key: string): ExerciseInfo | null | undefined {
-  const { token } = useSession();
+  const { token, me } = useSession();
   const templates = useQuery(api.hevy.liftTemplates);
   const ex = useQuery(api.exercises.get, token && !isLift(key) ? { sessionToken: token, key } : "skip");
   const builtin = useQuery(api.exercises.builtin, ex && !ex.custom ? { templateId: ex.templateId } : "skip");
   const approved = useQuery(api.ai.builtinRules, ex && !ex.custom ? { templateId: ex.templateId } : "skip");
 
   if (isLift(key)) {
+    if (me?.hidden?.includes(key)) return null; // removed; Add exercise brings it back
     const p = PROFILES[key];
     return {
       key, title: p.hevyTitle, thumbnailUrl: templates?.[key]?.thumbnailUrl ?? null, templateId: templates?.[key]?.templateId ?? null,

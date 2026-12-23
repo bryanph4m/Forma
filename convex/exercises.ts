@@ -3,7 +3,7 @@ import { env, internalQuery, mutation, query, type QueryCtx } from "./_generated
 import type { Id } from "./_generated/dataModel";
 import { sessionUser } from "./auth";
 import { reference } from "./schema";
-import { EXERCISE_KEY, templateKey } from "./shared";
+import { EXERCISE_KEY, isLift, templateKey } from "./shared";
 
 // Generic exercises a user added, each with its reference curves.
 
@@ -97,16 +97,32 @@ export const saveBuiltin = mutation({
   },
 });
 
-/** Removes the exercise and its checks. */
+/** Removes the exercise, its checks and its reference. Squat, bench and deadlift aren't rows: they're hidden for this user
+ * until added again (restore). Returns the removed checks' ids, so the app can delete their videos on the phone. */
 export const remove = mutation({
   args: { sessionToken: v.string(), key: v.string() },
   handler: async (ctx, { sessionToken, key }) => {
     const user = await sessionUser(ctx, sessionToken);
-    const ex = user && (await byKey(ctx, user._id, checkKey(key)));
-    if (!ex) return;
-    for (const a of await ctx.db.query("analyses").withIndex("by_user_lift", (q) => q.eq("userId", user._id).eq("lift", key)).collect())
-      await ctx.db.delete("analyses", a._id);
-    await ctx.db.delete("exercises", ex._id);
+    if (!user) return [];
+    if (isLift(checkKey(key))) {
+      if (!user.hidden?.includes(key)) await ctx.db.patch("users", user._id, { hidden: [...(user.hidden ?? []), key] });
+    } else {
+      const ex = await byKey(ctx, user._id, key);
+      if (!ex) return [];
+      await ctx.db.delete("exercises", ex._id);
+    }
+    const checks = await ctx.db.query("analyses").withIndex("by_user_lift", (q) => q.eq("userId", user._id).eq("lift", key)).collect();
+    for (const a of checks) await ctx.db.delete("analyses", a._id);
+    return checks.map((a) => a._id);
+  },
+});
+
+/** Brings back a removed built-in lift (found again in Add exercise). Other exercises come back through add. */
+export const restore = mutation({
+  args: { sessionToken: v.string(), key: v.string() },
+  handler: async (ctx, { sessionToken, key }) => {
+    const user = await sessionUser(ctx, sessionToken);
+    if (user?.hidden?.includes(key)) await ctx.db.patch("users", user._id, { hidden: user.hidden.filter((k) => k !== key) });
   },
 });
 

@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from "react";
+import { removedText, undo, useRemovals } from "./remove";
 import { go } from "./session";
 import type { View } from "./analysis/track";
 import type { State } from "./analysis/state";
@@ -75,6 +76,106 @@ export function Item({ href, onClick, thumb, title, sub, wrap, badge }: { href?:
     </>
   );
   return href ? <a className="item" href={href}>{body}</a> : onClick ? <button className="item" onClick={onClick}>{body}</button> : <div className="item">{body}</div>;
+}
+
+const ACTION = 88; // width of the Delete button, px
+const EDGE = 24; // px from the left edge: iOS's swipe-back gesture, never a row swipe
+let closeOpenRow: (() => void) | null = null; // one row open at a time
+
+/** A list row that slides left to reveal Delete. The swipe only reveals it; tapping Delete removes. Vertical
+ * scrolling stays native (touch-action: pan-y); the direction is decided from the first few pixels. */
+export function SwipeRow({ children, label, onDelete }: { children: ReactNode; label: string; onDelete: () => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [x, setX] = useState(0); // ≤ 0; -ACTION is open
+  const [dragging, setDragging] = useState(false);
+  const g = useRef<{ x0: number; y0: number; base: number; dir?: "h" | "v"; t: number; wasOpen: boolean } | null>(null);
+  const swallowClick = useRef(false);
+
+  // While open: a tap elsewhere or a scroll closes it.
+  useEffect(() => {
+    if (x >= 0 || dragging) return;
+    const close = () => setX(0);
+    closeOpenRow = close;
+    const down = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
+    addEventListener("pointerdown", down, true);
+    addEventListener("scroll", close, { capture: true, passive: true });
+    return () => {
+      if (closeOpenRow === close) closeOpenRow = null;
+      removeEventListener("pointerdown", down, true);
+      removeEventListener("scroll", close, true);
+    };
+  }, [x, dragging]);
+
+  const onPointerDown = (e: Press) => {
+    swallowClick.current = false;
+    if (!e.isPrimary || e.button !== 0 || e.clientX < EDGE || (e.target as Element).closest(".swipe-delete")) return;
+    g.current = { x0: e.clientX, y0: e.clientY, base: x, t: e.timeStamp, wasOpen: x < 0 };
+  };
+  const onPointerMove = (e: Press) => {
+    const s = g.current;
+    if (!s) return;
+    const dx = e.clientX - s.x0, dy = e.clientY - s.y0;
+    if (!s.dir) {
+      if (Math.hypot(dx, dy) < 8) return;
+      s.dir = Math.abs(dx) > Math.abs(dy) && (dx < 0 || s.base < 0) ? "h" : "v";
+      if (s.dir === "v") return void (g.current = null);
+      if (closeOpenRow && !s.wasOpen) closeOpenRow();
+      try { box.current?.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+      setDragging(true);
+    }
+    const to = s.base + dx;
+    setX(to > 0 ? 0 : to < -ACTION ? -ACTION + (to + ACTION) / 3 : to); // resists past the button
+  };
+  const onPointerUp = (e: Press) => {
+    const s = g.current;
+    g.current = null;
+    if (!s) return;
+    if (s.dir === "h") {
+      const fast = (e.clientX - s.x0) / Math.max(1, e.timeStamp - s.t); // px/ms, negative = leftward
+      setX(x < -ACTION / 2 || fast < -0.5 ? -ACTION : 0);
+      setDragging(false);
+      swallowClick.current = true; // letting go after a swipe never opens the exercise
+    } else if (s.wasOpen) {
+      setX(0); // a tap on an open row closes it
+      swallowClick.current = true;
+    }
+  };
+  const onPointerCancel = () => {
+    if (g.current?.dir === "h") setX(g.current.base);
+    g.current = null;
+    setDragging(false);
+  };
+  const remove = () => {
+    const el = box.current;
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!el || still) return onDelete();
+    el.animate([{ height: `${el.offsetHeight}px` }, { height: "0px" }], { duration: 220, easing: "ease-in", fill: "forwards" }).finished.then(onDelete);
+  };
+
+  return (
+    <div className="swipe" ref={box} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
+      onClickCapture={(e) => {
+        if (!swallowClick.current || (e.target as Element).closest(".swipe-delete")) return;
+        swallowClick.current = false;
+        e.preventDefault();
+        e.stopPropagation();
+      }}>
+      <button className="swipe-delete" aria-label={`Delete ${label}`} style={{ width: Math.max(ACTION, -x), visibility: x < 0 ? "visible" : "hidden" }} onClick={remove}>Delete</button>
+      <div className="swipe-content" style={{ transform: x ? `translateX(${x}px)` : undefined, transition: dragging ? "none" : undefined }}>{children}</div>
+    </div>
+  );
+}
+
+/** "Bicep Curl removed" with Undo, above the tab bar, while a removal can still be undone. */
+export function RemovalToasts() {
+  const { undoable } = useRemovals();
+  return (
+    <div className="toasts" role="status" aria-live="polite">
+      {undoable.map((r) => (
+        <div className="toast" key={r.key}><span>{removedText(r)}</span><button onClick={() => undo(r.key)}>Undo</button></div>
+      ))}
+    </div>
+  );
 }
 
 /** Ready and Beta as a pill; the other two states are said in words (see stateLine). */

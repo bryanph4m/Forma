@@ -59,5 +59,6 @@ export const client = {
     journal: () => undefined,
   }),
   mutation: async () => null, // preview: nothing is saved
+  query: async () => null,
   action: async (f: FunctionReference<"action">, args: Record<string, unknown>) => (ACTIONS[name(f)] ?? (() => null))(args ?? {}),
 } as unknown as ConvexReactClient;

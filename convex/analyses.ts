@@ -57,6 +57,24 @@ export const remove = mutation({
   },
 });
 
+/** Which of these check ids (video file names on the phone) still exist for this user. null when not signed in,
+ * so the phone never mistakes a lost session for "every check is gone". */
+export const existing = query({
+  args: { sessionToken: v.string(), ids: v.array(v.string()) },
+  handler: async (ctx, { sessionToken, ids }) => {
+    const user = await sessionUser(ctx, sessionToken);
+    if (!user) return null;
+    if (ids.length > 1000) throw new ConvexError("Too many ids");
+    const kept: string[] = [];
+    for (const id of ids) {
+      const aid = ctx.db.normalizeId("analyses", id);
+      const a = aid && (await ctx.db.get("analyses", aid));
+      if (a && a.userId === user._id) kept.push(id);
+    }
+    return kept;
+  },
+});
+
 /** "Not logged yet" again: drop the link. */
 export const unlink = mutation({
   args: { sessionToken: v.string(), id: v.id("analyses") },

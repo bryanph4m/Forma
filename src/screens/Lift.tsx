@@ -6,6 +6,7 @@ import { summarize } from "../analysis/summary";
 import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
 import { CameraDiagram, Header, Item, More, StateBadge, Thumb } from "../ui";
+import { useRemoveExercise } from "./Exercises";
 
 type Tab = "summary" | "history" | "how";
 
@@ -41,7 +42,7 @@ export function LiftPage({ lift }: { lift: string }) {
               <p className="muted small">{ex.custom ? "Film 2 to 5 reps of your best form first. Later sets are judged against it." : "Forma has no rules for this one yet. Record your own reference to check it."}</p>
             </div>}
 
-        {ex.state.kind === "cant" ? <RemoveButton exerciseKey={lift} /> : <>
+        {ex.state.kind === "cant" ? <RemoveButton ex={ex} checks={checks?.length ?? 0} /> : <>
         <div className="tabs" role="tablist">
           {(["summary", "history", "how"] as const).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === "summary" ? "Summary" : t === "history" ? "History" : "How to"}</button>
@@ -51,7 +52,7 @@ export function LiftPage({ lift }: { lift: string }) {
         {tab === "summary" && (
           <div className="stack" style={{ gap: 16 }}>
             {checks === undefined ? <p className="muted">Loading…</p> : checks[0] ? (
-              <a href={`#/result/${checks[0]._id}`} style={{ color: "inherit", textDecoration: "none" }} className="stack">
+              <a href={`#/result/${checks[0]._id}`} style={{ color: "inherit", textDecoration: "none" }} className="stack card">
                 <span className="muted small">Latest check · {formatDate(checks[0]._creationTime)}</span>
                 <span className="headline">{summarize(checks[0].reps, judge).headline}</span>
               </a>
@@ -71,14 +72,14 @@ export function LiftPage({ lift }: { lift: string }) {
           </ul>
         ))}
 
-        {tab === "how" && <HowTo ex={ex} ready={ready} />}
+        {tab === "how" && <HowTo ex={ex} ready={ready} checks={checks?.length ?? 0} />}
         </>}
       </main>
     </>
   );
 }
 
-function HowTo({ ex, ready }: { ex: ExerciseInfo; ready: boolean }) {
+function HowTo({ ex, ready, checks }: { ex: ExerciseInfo; ready: boolean; checks: number }) {
   const { token } = useSession();
   const clearOwn = useMutation(api.exercises.clearReference);
   const view = ex.profile?.view ?? ex.reference?.view ?? null;
@@ -127,21 +128,19 @@ function HowTo({ ex, ready }: { ex: ExerciseInfo; ready: boolean }) {
 
       {(ex.source === null || (ex.source === "ai" && !ex.aiApproved)) && <DraftRules lift={ex.key} redraft={ex.source === "ai"} custom={ex.custom} />}
 
-      {!isLift(ex.key) && <RemoveButton exerciseKey={ex.key} />}
+      <RemoveButton ex={ex} checks={checks} />
     </div>
   );
 }
 
-function RemoveButton({ exerciseKey }: { exerciseKey: string }) {
-  const { token } = useSession();
-  const remove = useMutation(api.exercises.remove);
-  const [confirming, setConfirming] = useState(false);
+/** The way to remove an exercise without swiping: back to the list, with 5 s to undo. */
+function RemoveButton({ ex, checks }: { ex: ExerciseInfo; checks: number }) {
+  const remove = useRemoveExercise();
   return (
-    <button className="danger block" onClick={async () => {
-      if (!confirming) return setConfirming(true);
-      await remove({ sessionToken: token!, key: exerciseKey });
-      go("");
-    }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
+    <div className="stack">
+      <button className="danger block" onClick={() => { remove(ex.key, ex.title, checks); go(""); }}>Remove this exercise</button>
+      <p className="muted small">{isLift(ex.key) ? "Deletes its checks and their videos. Add it again any time from Add exercise." : "Deletes its checks, their videos and your reference."} Notes and routines in Hevy stay.</p>
+    </div>
   );
 }
 
@@ -226,7 +225,7 @@ function Trend({ lift }: { lift: string }) {
               <thead><tr><th>Date</th><th>Set</th><th>% e1RM</th><th>Broke down</th></tr></thead>
               <tbody>
                 {usable.map((p) => (
-                  <tr key={p.analysisId} onClick={() => go(`result/${p.analysisId}`)}>
+                  <tr key={p.analysisId} data-press onClick={() => go(`result/${p.analysisId}`)}>
                     <td>{formatDate(p.date)}</td>
                     <td>{p.weightKg !== null ? formatWeight(p.weightKg, units) : "?"} × {p.loggedReps ?? "?"}{p.rpe !== null ? ` @ ${p.rpe}` : ""}</td>
                     <td>{Math.round(p.share! * 100)}%</td>
@@ -288,7 +287,7 @@ function Scatter({ points, picked, onPick }: { points: Point[]; picked?: string;
         {points.map((p) => {
           const cx = x(p.share!), cy = y(p.breakdownRep !== null ? p.breakdownRep + 1 : none);
           return (
-            <g key={p.analysisId} onClick={() => onPick(p.analysisId)} style={{ cursor: "pointer" }}>
+            <g key={p.analysisId} data-press onClick={() => onPick(p.analysisId)} style={{ cursor: "pointer" }}>
               <circle cx={cx} cy={cy} r={14} fill="transparent" />
               <circle cx={cx} cy={cy} r={p.analysisId === picked ? 7 : 5} className="dot" />
             </g>

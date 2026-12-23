@@ -1,4 +1,4 @@
-import { useAction, useQuery } from "convex/react";
+import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { LIFT_TITLES, LIFTS } from "../../convex/shared";
@@ -8,14 +8,16 @@ import { PROFILES } from "../analysis/profiles";
 import { summarize } from "../analysis/summary";
 import { judgeOf } from "../exercise";
 import { stateFor, type State } from "../analysis/state";
+import { removeLater, useRemovals } from "../remove";
 import { formatDate, installed, useSession } from "../session";
-import { Header, Icon, Item, More, StateBadge, stateLine, Thumb } from "../ui";
+import { Header, Icon, Item, More, StateBadge, stateLine, SwipeRow, Thumb } from "../ui";
 
 type Row = { key: string; title: string; thumb: string | null; profile: Profile | null; reference: Reference | null; state: State };
 
 /** Your exercises: search, then one row each with its last result in plain words. With `pick`, the Check tab's chooser. */
 export function Exercises({ pick }: { pick?: boolean }) {
-  const { token } = useSession();
+  const { token, me } = useSession();
+  const removing = useRemovals().hidden;
   const templates = useQuery(api.hevy.liftTemplates);
   const refresh = useAction(api.hevy.refreshTemplates);
   const mine = useQuery(api.exercises.list, token ? { sessionToken: token } : "skip");
@@ -29,12 +31,12 @@ export function Exercises({ pick }: { pick?: boolean }) {
   }, [templates, token, refresh]);
 
   const rows: Row[] = [
-    ...LIFTS.map((l) => ({ key: l, title: LIFT_TITLES[l], thumb: templates?.[l]?.thumbnailUrl ?? null, profile: PROFILES[l], reference: null, state: stateFor({ key: l, title: LIFT_TITLES[l], source: "expert" }) })),
+    ...LIFTS.filter((l) => !me?.hidden?.includes(l)).map((l) => ({ key: l, title: LIFT_TITLES[l], thumb: templates?.[l]?.thumbnailUrl ?? null, profile: PROFILES[l], reference: null, state: stateFor({ key: l, title: LIFT_TITLES[l], source: "expert" }) })),
     // A built-in without a pattern may still have Forma's filmed reference or approved rules; its page says for sure.
     ...(mine ?? []).map((e) => { const j = judgeOf(e); return { key: e.key, title: e.title, thumb: e.thumbnailUrl, profile: j.profile, reference: j.reference, state: stateFor({ ...e, source: j.source }) }; }),
   ];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-  const shown = rows.filter((r) => words.every((w) => r.title.toLowerCase().includes(w)));
+  const shown = rows.filter((r) => !removing.has(r.key) && words.every((w) => r.title.toLowerCase().includes(w)));
 
   return (
     <>
@@ -68,7 +70,16 @@ function ExerciseRow({ row, pick }: { row: Row; pick?: boolean }) {
     : last ? `${formatDate(last._creationTime)} · ${summarize(last.reps, { profile: row.profile, reference: row.reference }).brief}`
     : checks === undefined ? "…" : "No checks yet";
   const href = pick && row.state.kind !== "cant" ? (ready ? `#/check/${row.key}` : `#/reference/${row.key}`) : `#/lift/${row.key}`;
-  return <Item href={href} thumb={<Thumb url={row.thumb} title={row.title} />} title={row.title} sub={sub} badge={<StateBadge state={row.state} />} />;
+  const item = <Item href={href} thumb={<Thumb url={row.thumb} title={row.title} />} title={row.title} sub={sub} badge={<StateBadge state={row.state} />} />;
+  const remove = useRemoveExercise();
+  return pick ? item : <SwipeRow label={row.title} onDelete={() => remove(row.key, row.title, checks?.length ?? 0)}>{item}</SwipeRow>;
+}
+
+/** Remove an exercise, its checks and their videos, after 5 s for Undo (see remove.ts). Nothing in Hevy changes. */
+export function useRemoveExercise() {
+  const { token } = useSession();
+  const remove = useMutation(api.exercises.remove);
+  return (key: string, title: string, checks: number) => removeLater({ key, title, checks }, () => remove({ sessionToken: token!, key }));
 }
 
 /** Until Forma is on the Home Screen: one line, the how behind a tap. Once it is: ask for persistent storage. */

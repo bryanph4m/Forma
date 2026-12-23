@@ -2,20 +2,20 @@ import { Header } from "../ui";
 
 // Privacy notice (required by Hevy's developer terms). Keep it in step with what the code does.
 
-const UPDATED = "December 22, 2026 (added optional AI coaching with Claude)";
+const UPDATED = "December 23, 2026 (removing an exercise also deletes its videos; removed lifts are remembered)";
 const ANTHROPIC_RETENTION = "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data";
 const REPO = "https://github.com/bryanph4m/Forma";
 
 const STORED: [string, string, string][] = [
-  ["Your videos", "On your phone only, in Forma's private storage. Kept only when Forma runs from your Home Screen.", "You delete the check, disconnect, or remove Forma from your Home Screen"],
+  ["Your videos", "On your phone only, in Forma's private storage. Kept only when Forma runs from your Home Screen.", "You delete the check or its exercise, disconnect, or remove Forma from your Home Screen"],
   ["Body-point positions from each video (pose landmarks)", "On your phone only, next to the video", "Deleted with the video"],
-  ["Results for each rep: measurements, pass or fail, which rep broke down, which side you filmed from, the video's file name", "Forma's database (Convex)", "You delete the check or disconnect"],
+  ["Results for each rep: measurements, pass or fail, which rep broke down, which side you filmed from, the video's file name", "Forma's database (Convex)", "You delete the check or its exercise, or disconnect"],
   ["Exercises you add, and each one's reference: the average joint angles through a rep from the reference clip you recorded (not the clip itself)", "Forma's database", "You remove the exercise or disconnect"],
   ["The Hevy set you link: workout ID, title and date, weight, reps, RPE, set type", "Forma's database", "You unlink it, delete the check, or disconnect"],
   ["Your Hevy user ID and username", "Forma's database", "You disconnect"],
   ["Access tokens for your Hevy account (encrypted)", "Forma's database", "You disconnect, or Hevy stops accepting them"],
   ["A log of what Forma added to Hevy: note text, routine summary, Hevy IDs", "Forma's database", "You disconnect"],
-  ["Your kg/lb setting, whether AI coaching is on, and how many AI requests you made today", "Forma's database", "You disconnect"],
+  ["Your kg/lb setting, whether AI coaching is on, how many AI requests you made today, and which of squat, bench and deadlift you removed", "Forma's database", "You disconnect"],
   ["If you use AI coaching: Claude's summary and note for a check, and rules Claude drafted for an exercise", "Forma's database", "You delete the check or exercise, or disconnect"],
   ["A random sign-in token for this phone", "Your phone's browser storage", "You disconnect or clear Forma's data"],
 ];

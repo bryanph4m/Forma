@@ -3,7 +3,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
+import { startPressFeedback } from "./press";
 import "./styles.css";
+
+startPressFeedback();
 
 // Check for a new version whenever the app comes back to the foreground. The installed iOS app
 // otherwise keeps running the cached version until a later launch. autoUpdate then reloads into it.

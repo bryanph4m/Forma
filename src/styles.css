@@ -26,6 +26,8 @@
   --fail: #c8102e;
   --warn: #8a5a00;
   --scrim: rgba(0, 0, 0, 0.4);
+  --press-tint: rgba(0, 0, 0, 0.08); /* pressed rows, tabs, grey buttons, links */
+  --delete: #c8102e; /* swipe-to-delete in both themes: white text 5.9:1 */
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -45,6 +47,7 @@
     --fail: #ff6961;
     --warn: #ffd479;
     --scrim: rgba(0, 0, 0, 0.6);
+    --press-tint: rgba(255, 255, 255, 0.12); /* darkening can't be seen on black: lighten */
   }
 }
 /* Dev override (?theme=dark): must match the block above (styles.test.ts checks). */
@@ -65,15 +68,20 @@
     --fail: #ff6961;
     --warn: #ffd479;
     --scrim: rgba(0, 0, 0, 0.6);
+    --press-tint: rgba(255, 255, 255, 0.12); /* darkening can't be seen on black: lighten */
 }
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
-html { background: var(--bg); color: var(--text); font: 16px/1.4 Figtree, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+/* The page paints its own background; the root behind it is the bars' colour. Anything outside the page then
+   matches the tab bar: overscroll at either end, and the strip at the bottom of the screen that iOS leaves outside
+   the page in a Home Screen app installed while the status bar was black-translucent (WebKit bugs 313800, 336512). */
+html { background: var(--bar); color: var(--text); font: 16px/1.4 Figtree, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+html:has(.app.no-tabs) { background: var(--bg); }
 body { margin: 0; }
 h1, h2, h3, p { margin: 0; }
 a { color: var(--accent); }
-.app { min-height: 100svh; padding-bottom: calc(env(safe-area-inset-bottom) + 64px); }
+.app { min-height: 100svh; background: var(--bg); padding-bottom: calc(env(safe-area-inset-bottom) + 64px); }
 .app.no-tabs { padding-bottom: env(safe-area-inset-bottom); }
 .screen { max-width: 40rem; margin: 0 auto; padding: 12px 16px 24px; display: grid; gap: 16px; align-content: start; }
 .screen > .list, .screen > .tabs, .screen > .sets { margin-inline: -16px; } /* full-width rows, edge to edge */
@@ -119,7 +127,6 @@ input.hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-
 .list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
 .list > li { border-bottom: 1px solid var(--line); }
 .item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 16px; background: none; color: var(--text); text-align: left; text-decoration: none; border-radius: 0; font-weight: 400; justify-content: flex-start; }
-.item:active { background: var(--surface); }
 .item-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .item-title { font-weight: 600; font-size: 1.02rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item-sub { color: var(--muted); font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -241,3 +248,32 @@ tr.fail .mark { color: var(--fail); }
 .prose h2 { font-size: 1.1rem; margin-top: 8px; }
 .prose ul { margin: 0; padding-left: 1.2rem; display: grid; gap: 6px; }
 .fine { color: var(--muted); font-size: 0.82rem; text-align: center; }
+
+/* ---------- Press feedback (src/press.ts sets data-pressed) ----------
+   Everything tappable darkens the moment a finger lands, stays dark at least 100 ms, then eases back over 200 ms.
+   Filled buttons darken in both themes; everything else gets --press-tint, which lightens on dark backgrounds.
+   Buttons and cards also shrink to 97%; full-width rows and tabs only darken. */
+button, .button { --press: rgba(0, 0, 0, 0.22); }
+:is(button, .button):is(.secondary, .danger, .item, .link-btn, .icon-btn), .tabs button, .segmented button:not([aria-pressed="true"]), .dots button { --press: var(--press-tint); }
+[data-pressed] { box-shadow: inset 0 0 0 100vmax var(--press, var(--press-tint)); }
+.still[data-pressed] { filter: brightness(0.8); } /* a video frame covers its own background */
+:is(button, .button, .card)[data-pressed]:not(.item, .tabs button, .segmented button, .dots button, .swipe-delete) { transform: scale(0.97); }
+[data-released] { transition: box-shadow 0.2s ease-out, filter 0.2s ease-out, transform 0.2s ease-out; }
+tr[data-pressed] > td { box-shadow: inset 0 0 0 100vmax var(--press-tint); }
+g[data-pressed] .dot { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  [data-pressed] { transform: none !important; }
+}
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+:is(.item, .tabbar a, .sets a, .tabs button):focus-visible { outline-offset: -2px; }
+
+/* ---------- Swipe left to delete (SwipeRow in ui.tsx) ---------- */
+.swipe { position: relative; overflow: hidden; touch-action: pan-y; }
+.swipe-content { position: relative; background: var(--bg); transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.swipe-delete { position: absolute; top: 0; right: 0; bottom: 0; min-height: 0; border-radius: 0; background: var(--delete); color: #fff; justify-content: flex-end; padding: 0 22px; }
+
+/* ---------- Toast with Undo, above the tab bar ---------- */
+.toasts { position: fixed; z-index: 6; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 64px); display: grid; gap: 8px; padding: 0 12px 10px; pointer-events: none; }
+.toast { pointer-events: auto; max-width: calc(40rem - 24px); width: 100%; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
+.toast span { flex: 1; }
+.toast button { background: none; color: inherit; min-height: 44px; --press: rgba(127, 127, 127, 0.3); }

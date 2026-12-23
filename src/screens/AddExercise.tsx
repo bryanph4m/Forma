@@ -15,6 +15,7 @@ export function AddExercise() {
   const builtIn = useQuery(api.exercises.search, { q });
   const loadCustom = useAction(api.hevy.customExercises);
   const add = useMutation(api.exercises.add);
+  const restore = useMutation(api.exercises.restore);
   const [custom, setCustom] = useState<Option[]>();
   const [error, setError] = useState<string>();
 
@@ -33,7 +34,10 @@ export function AddExercise() {
   async function pick(o: Option) {
     // Squat, bench and deadlift have expert profiles: use those instead of a reference.
     const lift = (Object.entries(LIFT_TITLES) as [Lift, string][]).find(([, t]) => t === o.title)?.[0];
-    if (lift) return go(`lift/${lift}`);
+    if (lift) {
+      await restore({ sessionToken: token!, key: lift }).catch(() => {}); // if it was removed
+      return go(`lift/${lift}`);
+    }
     try {
       const key = await add({ sessionToken: token!, templateId: o.templateId, title: o.title, thumbnailUrl: o.thumbnailUrl, custom: !!o.custom });
       // Custom exercises need the user's reference; Hevy's own come with Forma's rules.

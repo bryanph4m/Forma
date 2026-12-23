@@ -47,6 +47,7 @@ export default defineSchema({
     units: v.optional(v.union(v.literal("kg"), v.literal("lb"))), // display only; everything is stored in kg
     ai: v.optional(v.boolean()), // AI coaching opted in (off by default)
     aiDay: v.optional(v.object({ day: v.string(), calls: v.number() })), // daily cap on Claude calls
+    hidden: v.optional(v.array(v.string())), // built-in lifts the user removed ("squat" | "bench" | "deadlift")
   }).index("by_hevy_user", ["hevyUserId"]),
 
   // One form check: per-rep results only. Video and landmarks stay on the phone.

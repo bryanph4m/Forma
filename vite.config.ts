@@ -16,8 +16,10 @@ export default defineConfig({
         description: "Form checks for the sets you log in Hevy. An independent companion for Hevy users.",
         display: "standalone",
         start_url: "/",
-        background_color: "#000000",
-        theme_color: "#000000",
+        // A manifest can't follow the phone's light or dark setting; the theme-color meta tags in index.html do, and
+        // they win while the app runs. These match the light theme, Forma's default (was #000000 from the old dark-only look).
+        background_color: "#ffffff",
+        theme_color: "#ffffff",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },
