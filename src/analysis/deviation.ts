@@ -2,7 +2,7 @@ import type { Judge } from "./analyze";
 import type { Finding } from "./breakdown";
 import { metricDef } from "./cues";
 import { angleSet, SAMPLES } from "./generic";
-import { jointsOf, measureAt, measurePoints, point, riseFrame, windowFrames, type MetricDef, type PointRef } from "./profile";
+import { atFrame, jointsOf, measureAt, measurePoints, point, riseFrame, windowFrames, type MetricDef, type PointRef } from "./profile";
 import type { Rep } from "./segment";
 import { toVideo, type Pt, type Track } from "./track";
 
@@ -64,7 +64,7 @@ export function faultFrame(t: Track, r: Rep, judge: Judge, f: Finding, values: R
   if (d.devId) return repFrame(r, values[`at:${d.devId}`] ?? 0.5);
   const def = d.def!, m = def.measure;
   if (m.kind === "riseRatio") return riseFrame(t, r, m) ?? r.turn;
-  if (def.at) return def.at === "start" ? r.start : def.at === "turn" ? r.turn : r.end;
+  if (def.at) return atFrame(t, r, def);
   const [from, to] = windowFrames(t, r, def.over ?? "rep");
   if (def.reduce === "change") return to;
   const base = def.relative ? measureAt(t, m, from) ?? 0 : 0;

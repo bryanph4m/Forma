@@ -155,7 +155,7 @@ for (const c of CASES)
 
 test("group B look-alikes that must not match", () => {
   const cases: [string, string | null][] = [
-    ["Single Leg Press (Machine)", null], ["Hip Abduction (Cable)", null], ["Hip Adduction (Cable)", null], ["Chest Supported Y Raise (Dumbbell)", null],
+    ["Single Leg Press (Machine)", "legPress"], ["Hip Abduction (Cable)", "hipAbductionStanding"], ["Hip Adduction (Cable)", "hipAdductionStanding"], ["Chest Supported Y Raise (Dumbbell)", null],
     ["Bicycle Crunch", null], ["Oblique Crunch", null], ["Plank", null], ["Front Lever Hold", null], ["Around The World", null],
     ["Lying Leg Curl (Machine)", "legCurlLying"], ["Leg Extension (Machine)", "legExtension"], ["Hip Thrust (Barbell)", "hipThrust"],
     ["Chest Dip", "dip"], ["Bicep Curl (Cable)", "curl"], ["Push Up", "pushUp"], ["Lat Pulldown (Cable)", "pulldown"], ["Seated Calf Raise", "calfRaiseSeated"],

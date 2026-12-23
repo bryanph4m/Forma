@@ -3,7 +3,7 @@ import type { PoseRun } from "../pose";
 import { assess } from "./breakdown";
 import { cameraCheck } from "./camera";
 import { analyzeGeneric, angleSet, type Reference } from "./generic";
-import { cameraSetup, profileMetrics, profileReps, rulesOf, type PointRef, type Profile } from "./profile";
+import { cameraSetup, chooseSide, profileMetrics, profileReps, rulesOf, type PointRef, type Profile } from "./profile";
 import { buildTrack, type Joint } from "./track";
 
 /**
@@ -29,7 +29,7 @@ export type Judge = { profile: Profile | null; reference: Reference | null };
 export function analyze(run: PoseRun, judge: Judge) {
   const { profile, reference } = judge;
   if (profile) {
-    const track = buildTrack(run, undefined, profile.view);
+    const track = chooseSide(buildTrack(run, undefined, profile.view), profile);
     const reps = profileReps(track, profile);
     const inputs = profileMetrics(track, reps, profile);
     return finish(track, reps, inputs, assess(inputs, rulesOf(profile)), cameraCheck(run, cameraSetup(profile)));

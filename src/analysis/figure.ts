@@ -66,16 +66,33 @@ export function front(o: Front): Record<"L" | "R", Record<Joint, Pt>> {
 
 export const FPS = 15, REP_S = 2, REPS = 5;
 export const FRAMES = Math.round((REPS * REP_S + 2) * FPS);
-/** Rep phase for frame i: s 0 at rest, 1 at the far end of the rep; on = from rep 3 (where faults start). */
+/** Rep phase for frame i: s 0 at rest, 1 at the far end of the rep; u the time through the rep (0..1); on = from rep 3 (where faults start). */
 export function phase(i: number) {
-  const t = i / FPS - 1, rep = Math.floor(t / REP_S), inSet = t >= 0 && rep < REPS;
-  return { s: inSet ? (1 - Math.cos((2 * Math.PI * (t - rep * REP_S)) / REP_S)) / 2 : 0, on: inSet && rep >= 2 };
+  const t = i / FPS - 1, rep = Math.floor(t / REP_S), inSet = t >= 0 && rep < REPS, u = inSet ? (t - rep * REP_S) / REP_S : 0;
+  return { s: inSet ? (1 - Math.cos(2 * Math.PI * u)) / 2 : 0, u, on: inSet && rep >= 2 };
 }
 export const mix = (a: number, b: number, s: number) => a + (b - a) * s;
 
 /** A side-view clip of 5 reps, the fault (if any) from rep 3. */
-export const sideClip = (pose: (s: number, fault: boolean) => Record<Joint, Pt>, fault: boolean): PoseRun =>
-  synthRun(FRAMES, (i) => { const { s, on } = phase(i); return pose(s, fault && on); }, { fps: FPS });
+export const sideClip = (pose: (s: number, fault: boolean, u: number) => Record<Joint, Pt>, fault: boolean): PoseRun =>
+  synthRun(FRAMES, (i) => { const { s, u, on } = phase(i); return pose(s, fault && on, u); }, { fps: FPS });
+
+/** A side-view clip where the two sides differ: near faces the camera (the person's left), far is behind it. */
+export function sidesClip(pose: (s: number, fault: boolean) => { near: Record<Joint, Pt>; far: Record<Joint, Pt> }, fault: boolean, farVis = 0.85): PoseRun {
+  const aspect = 1920 / 1080;
+  const frames = Array.from({ length: FRAMES }, (_, i) => {
+    const { s, on } = phase(i), p = pose(s, fault && on);
+    const f = new Array(33 * 4).fill(0);
+    for (let k = 0; k < 33; k++) { f[k * 4] = p.near.shoulder.x / aspect; f[k * 4 + 1] = 1 - (p.near.shoulder.y + 0.1); }
+    for (const [side, pts, vis] of [["left", p.near, 0.95], ["right", p.far, farVis]] as const)
+      for (const j of JOINTS) {
+        const k = INDEX[side][j] * 4;
+        f[k] = pts[j].x / aspect; f[k + 1] = 1 - pts[j].y; f[k + 3] = vis;
+      }
+    return f;
+  });
+  return { clip: "synthetic-sides", fps: FPS, width: 1920, height: 1080, model: "lite", delegate: "CPU", ms: 0, frames };
+}
 
 /** A front-view clip, built joint by joint for both sides. */
 export function frontClip(pose: (s: number, fault: boolean) => Record<"L" | "R", Record<Joint, Pt>>, fault: boolean): PoseRun {

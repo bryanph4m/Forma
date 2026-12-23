@@ -18,11 +18,13 @@ export type Measure =
   | { kind: "x"; point: PointRef; scale: Scale } // horizontal position ÷ body length (use with relative)
   | { kind: "y"; point: PointRef; scale: Scale } // height ÷ body length (use with relative)
   | { kind: "spanRatio"; a: [PointRef, PointRef]; b: [PointRef, PointRef] } // |a.x gap| ÷ |b.x gap|, front view
-  | { kind: "riseRatio"; lead: PointRef; follow: PointRef; share: number }; // lead's rise ÷ follow's, until lead covers `share` of the ascent
+  | { kind: "riseRatio"; lead: PointRef; follow: PointRef; share: number } // lead's rise ÷ follow's, until lead covers `share` of the ascent
+  | { kind: "duration" }; // seconds the window lasts (e.g. a slow lowering)
 
-export type Window = "rep" | "descent" | "ascent" | { untilAbove: [PointRef, PointRef] };
+/** ascentPlus: the ascent and up to 0.6 s after the rep ends, for a second phase that finishes after the hips (a thruster's press). */
+export type Window = "rep" | "descent" | "ascent" | "ascentPlus" | { untilAbove: [PointRef, PointRef] };
 
-export type Unit = "°" | "×" | "shins" | "upper arms" | "torsos";
+export type Unit = "°" | "×" | "shins" | "upper arms" | "torsos" | "s";
 /**
  * accessory is optional: only expert profiles name one (and only they offer a corrective routine).
  * Second-person phrases for the result screen's sentences, no numbers (src/analysis/summary.ts):
@@ -70,6 +72,11 @@ export type Profile = {
   signal: Signal;
   /** Points every rep needs; rep confidence is the share of frames where all were seen. */
   needs: PointRef[];
+  /**
+   * One leg or one arm: which side to follow (see chooseSide). Default: the side whose signal moves, if the far
+   * side moves more than twice as much. "still": the side whose point moves least (a pistol squat's standing leg).
+   */
+  pickSide?: { by: PointRef; pick: "still" };
   metrics: MetricDef[];
   setup: string;
   cantSee: string;
@@ -104,6 +111,7 @@ export function measurePoints(m: Measure): PointRef[] {
     case "x": case "y": return [m.point];
     case "spanRatio": return [...m.a, ...m.b];
     case "riseRatio": return [m.lead, m.follow];
+    case "duration": return [];
   }
 }
 
@@ -121,7 +129,7 @@ export function measureAt(t: Track, m: Measure, i: number): number | null {
       const [a1, a2, b1, b2] = [...m.a, ...m.b].map(P);
       return a1 && a2 && b1 && b2 && Math.abs(b1.x - b2.x) > 1e-6 ? Math.abs(a1.x - a2.x) / Math.abs(b1.x - b2.x) : null;
     }
-    case "riseRatio": return null; // whole-rep measure, see riseRatio()
+    case "riseRatio": case "duration": return null; // whole-rep measures, see evaluate()
   }
 }
 
@@ -129,6 +137,7 @@ export function windowFrames(t: Track, r: Rep, w: Window): [number, number] {
   if (w === "rep") return [r.start, r.end];
   if (w === "descent") return [r.start, r.turn];
   if (w === "ascent") return [r.turn, r.end];
+  if (w === "ascentPlus") return [r.turn, Math.min(r.end + Math.round(0.6 * t.fps), t.pts.hip.length - 1)];
   const [a, b] = w.untilAbove;
   for (let i = r.start + 1; i <= r.end; i++) {
     const p = point(t, a, i), q = point(t, b, i);
@@ -159,11 +168,36 @@ export function riseFrame(t: Track, r: Rep, m: Extract<Measure, { kind: "riseRat
   return null;
 }
 
+/** How far outside a rep's edge a start or end reading looks, in seconds. */
+export const EDGE_LOOK_S = 0.6;
+
+/**
+ * The frame a start or end metric reads. A rep's edges are trimmed to the last 10% of its travel, a little short
+ * of full lockout, so these read the best value for the rule in the 0.6 s outside the edge (where you pause at
+ * the top or bottom): the most extended for a minimum, the least for a maximum. Did you get there on this rep.
+ */
+export function atFrame(t: Track, r: Rep, d: MetricDef): number {
+  const edge = d.at === "start" ? r.start : d.at === "end" ? r.end : r.turn;
+  const sign = d.rule.min !== undefined ? 1 : d.rule.max !== undefined ? -1 : 0;
+  if (d.at === "turn" || !sign) return edge;
+  const n = Math.round(EDGE_LOOK_S * t.fps);
+  const [from, to] = d.at === "start" ? [Math.max(0, r.start - n), r.start] : [r.end, Math.min(t.pts.hip.length - 1, r.end + n)];
+  let best = edge, bestV = -Infinity;
+  for (let i = from; i <= to; i++) {
+    const v = measureAt(t, d.measure, i);
+    if (v === null) continue;
+    const score = sign * (d.abs ? Math.abs(v) : v);
+    if (score > bestV) { bestV = score; best = i; }
+  }
+  return best;
+}
+
 /** One metric on one rep. Null when a needed point is missing. */
 export function evaluate(t: Track, r: Rep, d: MetricDef): number | null {
   if (d.measure.kind === "riseRatio") return riseRatio(t, r, d.measure);
+  if (d.measure.kind === "duration") { const [from, to] = windowFrames(t, r, d.over ?? "rep"); return (to - from) / t.fps; }
   if (d.at) {
-    const v = measureAt(t, d.measure, d.at === "start" ? r.start : d.at === "turn" ? r.turn : r.end);
+    const v = measureAt(t, d.measure, atFrame(t, r, d));
     return v === null ? null : d.abs ? Math.abs(v) : v;
   }
   const [from, to] = windowFrames(t, r, d.over ?? "rep");
@@ -192,20 +226,58 @@ export function cameraSetup(p: Profile): { view: View; joints: Joint[] } {
 
 export const rulesOf = (p: Profile): Rule[] => p.metrics.map((m) => ({ metric: m.id, ...m.rule }));
 
-/** Reps from the profile's signal: 0.25 shin lengths of prominence, as in the plan. */
-export function profileReps(t: Track, p: Profile): Rep[] {
-  const s = p.signal;
-  const sig = t.pts.hip.map((_, i) => {
+/** The profile's rep signal, frame by frame. */
+function signalOf(t: Track, s: Signal) {
+  return t.pts.hip.map((_, i) => {
     if (!s.span) return point(t, s.point, i)?.[s.axis] ?? null;
     const a = point(t, s.span[0], i), b = point(t, s.span[1], i);
     return a && b ? Math.abs(a.x - b.x) : null;
   });
+}
+const spread = (xs: (number | null)[]) => {
+  const v = xs.filter((x): x is number => x !== null).sort((a, b) => a - b);
+  return { range: v.length ? v[Math.floor(v.length * 0.95)] - v[Math.floor(v.length * 0.05)] : 0, seen: v.length / Math.max(1, xs.length) };
+};
+
+/** A smaller signal than this (in torso lengths) is a still limb's jitter, not reps (adaptive signals only). */
+export const MIN_SIGNAL_TORSOS = 0.06;
+
+/** Reps from the profile's signal: 0.25 shin lengths of prominence, as in the plan; patterns use 40% of the set's own range. */
+export function profileReps(t: Track, p: Profile): Rep[] {
+  const s = p.signal;
+  const sig = signalOf(t, s);
   let minProminence = MIN_PROMINENCE_SHINS * t.lengths.shin;
   if (s.adaptive) {
-    const vals = sig.filter((v): v is number => v !== null).sort((a, b) => a - b);
-    minProminence = vals.length ? 0.4 * (vals[Math.floor(vals.length * 0.95)] - vals[Math.floor(vals.length * 0.05)]) : Infinity;
+    const { range } = spread(sig);
+    minProminence = range >= MIN_SIGNAL_TORSOS * t.lengths.torso ? 0.4 * range : Infinity;
   }
   return segmentReps(sig, t.fps, { minProminence, startsAt: s.startsAt });
+}
+
+export const withSide = (t: Track, side: Side): Track => ({ ...t, side, pts: t.sides[side].pts, seen: t.sides[side].seen });
+
+/**
+ * One arm or one leg: follow the side doing the work. The near (better-seen) side by default; the far side
+ * when its signal moves more than twice as much (a one-arm curl filmed from the other side). With pickSide
+ * "still", the side whose point moves least (a pistol squat's standing leg). Named sides and midpoints
+ * (L.wrist, midHip) need no choice. The far side must be seen in 80% of frames.
+ */
+export function chooseSide(t: Track, p: Profile): Track {
+  const by = p.pickSide?.by ?? (p.signal.span ? p.signal.span[0] : p.signal.point);
+  if (/^(L|R)\.|^mid/.test(by)) return t;
+  const other: Side = t.side === "left" ? "right" : "left";
+  const move = (s: Side) => {
+    const u = withSide(t, s);
+    if (p.pickSide) {
+      const x = spread(u.pts.hip.map((_, i) => point(u, by, i)?.x ?? null)), y = spread(u.pts.hip.map((_, i) => point(u, by, i)?.y ?? null));
+      return { range: Math.max(x.range, y.range), seen: Math.min(x.seen, y.seen) };
+    }
+    return spread(signalOf(u, p.signal));
+  };
+  const here = move(t.side), there = move(other);
+  if (there.seen < 0.8) return t;
+  const switchTo = p.pickSide ? there.range < 0.5 * here.range : there.range > 2 * here.range;
+  return switchTo ? withSide(t, other) : t;
 }
 
 export function profileMetrics(t: Track, reps: Rep[], p: Profile): RepInput[] {
