@@ -7,10 +7,11 @@ import type { Profile } from "../analysis/profile";
 import { PROFILES } from "../analysis/profiles";
 import { summarize } from "../analysis/summary";
 import { judgeOf } from "../exercise";
+import { stateFor, type State } from "../analysis/state";
 import { formatDate, installed, useSession } from "../session";
-import { Header, Icon, Item, More, Thumb } from "../ui";
+import { Header, Icon, Item, More, StateBadge, stateLine, Thumb } from "../ui";
 
-type Row = { key: string; title: string; thumb: string | null; profile: Profile | null; reference: Reference | null; ready: boolean };
+type Row = { key: string; title: string; thumb: string | null; profile: Profile | null; reference: Reference | null; state: State };
 
 /** Your exercises: search, then one row each with its last result in plain words. With `pick`, the Check tab's chooser. */
 export function Exercises({ pick }: { pick?: boolean }) {
@@ -28,9 +29,9 @@ export function Exercises({ pick }: { pick?: boolean }) {
   }, [templates, token, refresh]);
 
   const rows: Row[] = [
-    ...LIFTS.map((l) => ({ key: l, title: LIFT_TITLES[l], thumb: templates?.[l]?.thumbnailUrl ?? null, profile: PROFILES[l], reference: null, ready: true })),
-    // A built-in without a pattern may still have Forma's filmed reference; its page says for sure.
-    ...(mine ?? []).map((e) => { const j = judgeOf(e); return { key: e.key, title: e.title, thumb: e.thumbnailUrl, profile: j.profile, reference: j.reference, ready: !e.custom || !!j.own || !!j.ai }; }),
+    ...LIFTS.map((l) => ({ key: l, title: LIFT_TITLES[l], thumb: templates?.[l]?.thumbnailUrl ?? null, profile: PROFILES[l], reference: null, state: stateFor({ key: l, title: LIFT_TITLES[l], source: "expert" }) })),
+    // A built-in without a pattern may still have Forma's filmed reference or approved rules; its page says for sure.
+    ...(mine ?? []).map((e) => { const j = judgeOf(e); return { key: e.key, title: e.title, thumb: e.thumbnailUrl, profile: j.profile, reference: j.reference, state: stateFor({ ...e, source: j.source }) }; }),
   ];
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const shown = rows.filter((r) => words.every((w) => r.title.toLowerCase().includes(w)));
@@ -62,11 +63,12 @@ function ExerciseRow({ row, pick }: { row: Row; pick?: boolean }) {
   const { token } = useSession();
   const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift: row.key } : "skip");
   const last = checks?.[0];
-  const sub = !row.ready ? "Record a reference to start"
+  const ready = row.state.kind === "beta" || row.state.kind === "ready";
+  const sub = !ready ? stateLine(row.state)
     : last ? `${formatDate(last._creationTime)} · ${summarize(last.reps, { profile: row.profile, reference: row.reference }).brief}`
     : checks === undefined ? "…" : "No checks yet";
-  const href = pick ? (row.ready ? `#/check/${row.key}` : `#/reference/${row.key}`) : `#/lift/${row.key}`;
-  return <Item href={href} thumb={<Thumb url={row.thumb} title={row.title} />} title={row.title} sub={sub} />;
+  const href = pick && row.state.kind !== "cant" ? (ready ? `#/check/${row.key}` : `#/reference/${row.key}`) : `#/lift/${row.key}`;
+  return <Item href={href} thumb={<Thumb url={row.thumb} title={row.title} />} title={row.title} sub={sub} badge={<StateBadge state={row.state} />} />;
 }
 
 /** Until Forma is on the Home Screen: one line, the how behind a tap. Once it is: ask for persistent storage. */

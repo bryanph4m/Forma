@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { LIFT_TITLES, type Lift } from "../../convex/shared";
 import { go, message, useSession } from "../session";
-import { Header, Icon, Item, Thumb } from "../ui";
+import { stateOfTitle } from "../analysis/state";
+import { Header, Icon, Item, StateBadge, stateLine, Thumb } from "../ui";
 
 type Option = { templateId: string; title: string; thumbnailUrl: string | null; custom?: boolean };
 
@@ -55,11 +56,15 @@ export function AddExercise() {
         {custom === undefined && <p className="muted small">Loading your custom exercises…</p>}
         {words.length > 0 && options.length === 0 && <p className="empty">No exercises match.</p>}
         <ul className="list">
-          {options.map((o) => (
-            <li key={o.templateId}>
-              <Item onClick={() => pick(o)} thumb={<Thumb url={o.thumbnailUrl} title={o.title} />} title={o.title} sub={o.custom ? "Your custom exercise" : undefined} />
-            </li>
-          ))}
+          {options.map((o) => {
+            const state = stateOfTitle(o.title, o.custom);
+            return (
+              <li key={o.templateId}>
+                <Item onClick={state.kind === "cant" ? undefined : () => pick(o)} thumb={<Thumb url={o.thumbnailUrl} title={o.title} />} title={o.title} wrap={state.kind === "cant"}
+                  sub={[o.custom && "Your custom exercise", stateLine(state)].filter(Boolean).join(" · ") || undefined} badge={<StateBadge state={state} />} />
+              </li>
+            );
+          })}
         </ul>
       </main>
     </>

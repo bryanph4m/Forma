@@ -164,7 +164,8 @@ details > summary::-webkit-details-marker { display: none; }
 /* ---------- Exercise page head ---------- */
 .ex-head { display: flex; align-items: center; gap: 14px; }
 .ex-head h1 { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
-.pill { display: inline-flex; align-items: center; padding: 1px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid currentColor; color: var(--warn); }
+.pill { display: inline-flex; align-items: center; flex: none; padding: 1px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid currentColor; color: var(--warn); }
+.pill.ready { color: var(--pass); }
 
 /* ---------- Check screen ---------- */
 .diagram { width: 100%; max-width: 300px; margin: 0 auto; display: block; color: var(--muted); }

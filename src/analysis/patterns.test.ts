@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { PoseRun } from "../pose";
 import { assess } from "./breakdown";
-import { classify, patternById, PATTERNS } from "./patterns";
+import { cantCheck, classify, patternById, PATTERNS } from "./patterns";
 import { profileMetrics, profileReps, rulesOf } from "./profile";
 import { synthRun } from "./synth";
 import { buildTrack, INDEX, JOINTS, type Joint, type Pt } from "./track";
@@ -23,7 +23,7 @@ test("Hevy titles map to the right pattern, and cardio, holds and unknowns to no
     ["Lateral Raise (Dumbbell)", "lateralRaise"], ["Single Arm Lateral Raise (Cable)", null], ["Front Raise (Dumbbell)", "frontRaise"],
     ["Lat Pulldown (Cable)", "pulldown"], ["Straight Arm Lat Pulldown (Cable)", "straightArmPulldown"], ["Pull Up", "pullUp"],
     ["Negative Pull Up", null], ["Seated Cable Row - V Grip (Cable)", "rowSeated"], ["Bent Over Row (Barbell)", "rowBent"],
-    ["Upright Row (Barbell)", null], ["Chest Supported Incline Row (Dumbbell)", null], ["Bench Press (Dumbbell)", "horizontalPress"],
+    ["Upright Row (Barbell)", null], ["Chest Supported Incline Row (Dumbbell)", "rowBent"], ["Bench Press (Dumbbell)", "horizontalPress"],
     ["Incline Bench Press (Barbell)", "horizontalPress"], ["Chest Press (Machine)", "pressSeated"], ["Push Up", "pushUp"],
     ["Shoulder Press (Dumbbell)", "verticalPress"], ["Standing Military Press (Barbell)", "verticalPress"], ["Triceps Pushdown", "tricepsPushdown"],
     ["Skullcrusher (Barbell)", "tricepsOverhead"], ["Triceps Dip", "dip"], ["Hip Thrust (Barbell)", "hipThrust"],
@@ -39,6 +39,51 @@ test("Hevy titles map to the right pattern, and cardio, holds and unknowns to no
     ["Dragonfly", null],
   ];
   for (const [title, want] of cases) expect(classify(title), title).toBe(want);
+});
+
+test("Dec 22 fixes: titles that were judged by the wrong rules", () => {
+  const cases: [string, string | null][] = [
+    ["Pike Pushup", null], ["One Arm Push Up", null], ["Inverted Row", null], ["Low Row (Suspension)", null], ["Seated Dip Machine", null],
+    ["Upright Row (Cable)", null], ["Drag Curl", null], ["Overhead Curl (Cable)", null], ["21s Bicep Curl", null], ["Deadlift High Pull", null],
+    ["Lying Neck Curls", null], ["Lying Neck Curls (Weighted)", null], ["Lateral Leg Raises", null], ["Lateral Lunge", null], ["Lateral Squat", null],
+    ["Cross Body Hammer Curl", null], ["Pinwheel Curl (Dumbbell)", null], ["Single Leg Extensions", null], ["Standing Leg Curls", null],
+    ["Single Leg Glute Bridge", null], ["Single Leg Hip Thrust", null], ["Single Leg Hip Thrust (Dumbbell)", null],
+    ["Single Leg Romanian Deadlift (Barbell)", null], ["Single Leg Romanian Deadlift (Dumbbell)", null],
+    ["Bent Over Row (Smith Machine)", "rowBent"], ["Chest Press (Band)", "pressSeated"],
+    // Look-alikes that must keep their pattern
+    ["Bicep Curl (Suspension)", "curl"], ["Chest Fly (Suspension)", "flyStanding"], ["Seated Row (Machine)", "rowSeated"], ["Chest Dip", "dip"],
+    ["Hanging Leg Raise", "legRaise"], ["Lunge (Dumbbell)", "lunge"], ["Seated Leg Curl (Machine)", "legCurlSeated"], ["Hip Thrust (Barbell)", "hipThrust"],
+    ["Romanian Deadlift (Barbell)", "hingeTop"], ["Kettlebell Swing", "hingeTop"], ["Deadlift (Barbell)", "hingeFloor"], ["Hammer Curl (Dumbbell)", "curl"],
+    ["Single Arm Curl (Cable)", "curl"], ["Chest Press (Machine)", "pressSeated"], ["Clap Push Ups", "pushUp"], ["Hanging Knee Raise", "kneeRaise"],
+  ];
+  for (const [title, want] of cases) expect(classify(title), title).toBe(want);
+});
+
+test("group A: Hevy titles an existing pattern fits", () => {
+  const cases: [string, string][] = [
+    ["Band Pullaparts", "reverseFly"], ["Dumbbell Squeeze Press", "horizontalPress"], ["Hex Press (Dumbbell)", "horizontalPress"],
+    ["JM Press (Barbell)", "tricepsOverhead"], ["Vertical Traction (Machine)", "pulldown"],
+    ["Walking Lunge", "lunge"], ["Walking Lunge (Dumbbell)", "lunge"], ["Walking Lunge (Sandbag)", "lunge"],
+    ["Chest Supported Incline Row (Dumbbell)", "rowBent"], ["Chest Supported T Bar Row", "rowBent"],
+  ];
+  for (const [title, want] of cases) expect(classify(title), title).toBe(want);
+  // Look-alikes that must not match: a walk is cardio, a chest-supported fly is bent-over, a plate squeeze isn't a bench press
+  expect(cantCheck("Walking")).toMatch(/Cardio/);
+  expect(classify("Chest Supported Reverse Fly (Dumbbell)")).toBeNull();
+  expect(classify("Plate Squeeze (Svend Press)")).toBeNull();
+});
+
+test("group E: every can't-check title has its reason, and no pattern", () => {
+  const cases: [string, RegExp][] = [
+    ["Running", /Cardio/], ["Farmers Walk", /carry/], ["Stretching", /Stretches/], ["Box Jump", /Jumps/], ["Power Clean", /Olympic/],
+    ["Jump Shrug", /Olympic/], ["Russian Twist (Weighted)", /twisting/], ["Kettlebell Halo", /Circling/], ["Flutter Kicks", /alternating/],
+    ["Seated Wrist Curl (Barbell)", /hand/], ["21s Bicep Curl", /Partial/], ["Deadlift High Pull", /Olympic/],
+  ];
+  for (const [title, why] of cases) {
+    expect(cantCheck(title), title).toMatch(why);
+    expect(classify(title), title).toBeNull();
+  }
+  for (const title of ["Walking Lunge", "Squat (Barbell)", "Bicep Curl (Dumbbell)", "Shrug (Barbell)", "Toe Touch"]) expect(cantCheck(title), title).toBeNull();
 });
 
 test("real clip: the squat pattern finds IMG_8490's 5 reps and flags only depth (they stopped above parallel)", () => {

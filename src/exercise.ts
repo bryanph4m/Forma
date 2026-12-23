@@ -4,23 +4,16 @@ import { EXERCISE_KEY, isLift } from "../convex/shared";
 import type { Reference } from "./analysis/generic";
 import type { Draft } from "../convex/aiRules";
 import { fromDraft, patternFor, type Pattern } from "./analysis/patterns";
+import { stateFor, type Source, type State } from "./analysis/state";
 import type { Profile } from "./analysis/profile";
 import { PROFILES } from "./analysis/profiles";
 import type { View } from "./analysis/track";
 import { useSession } from "./session";
 
+export type { Source, State };
+
 export const isExerciseKey = (s?: string): s is string => !!s && EXERCISE_KEY.test(s);
 
-/**
- * What judges an exercise:
- * - expert: hand-built rules (squat, bench, deadlift)
- * - yours: the user's own reference clip (required for custom exercises, optional override for built-ins)
- * - forma: a reference Forma filmed for this built-in exercise
- * - pattern: Forma's rule-based movement pattern for this built-in exercise
- * - ai: rules Claude drafted (approved by Forma for a built-in, or the user's own draft)
- * - null: nothing yet (a custom exercise without a reference, or a built-in Forma can't judge)
- */
-export type Source = "expert" | "yours" | "forma" | "pattern" | "ai" | null;
 
 export type ExerciseInfo = {
   key: string;
@@ -40,6 +33,7 @@ export type ExerciseInfo = {
   aiApproved: boolean;
   setup: string;
   cantSee: string;
+  state: State;
 };
 
 export const genericSetup = (view: View | null) =>
@@ -88,6 +82,7 @@ export function useExercise(key: string): ExerciseInfo | null | undefined {
     return {
       key, title: p.hevyTitle, thumbnailUrl: templates?.[key]?.thumbnailUrl ?? null, templateId: templates?.[key]?.templateId ?? null,
       custom: false, source: "expert", profile: p, reference: null, hasOwn: false, patternName: null, aiApproved: false, setup: p.setup, cantSee: p.cantSee,
+      state: stateFor({ key, title: p.hevyTitle, source: "expert" }),
     };
   }
   if (ex === undefined || (ex && !ex.custom && (builtin === undefined || approved === undefined))) return undefined;
@@ -98,6 +93,7 @@ export function useExercise(key: string): ExerciseInfo | null | undefined {
     source: j.source, profile: j.profile, reference: j.reference, hasOwn: !!j.own, patternName: (j.pattern ?? j.ai)?.name ?? null, aiApproved: j.aiApproved,
     setup: j.profile ? j.profile.setup : genericSetup(j.reference?.view ?? null),
     cantSee: j.profile ? j.profile.cantSee : genericCantSee(j.reference?.view ?? null),
+    state: stateFor({ key, title: ex.title, custom: !!ex.custom, source: j.source }),
   };
 }
 

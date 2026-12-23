@@ -191,46 +191,76 @@ const byId = new Map(PATTERNS.map((p) => [p.id, p]));
 export const patternById = (id: string) => byId.get(id);
 
 /**
- * Which pattern fits a Hevy exercise, from its title. null = Forma has no built-in reference:
- * cardio, holds, stretches, one-arm moves it can't judge, and anything these rules don't
- * recognize. Order matters: specific rules first.
+ * Group E: Hevy exercises Forma can't judge by counting reps on a phone camera, with the one-line reason
+ * the app shows. Matched before any pattern. Reviewed with Bryan, Dec 22.
+ */
+const CANT: [RegExp, string][] = [
+  [/^(aerobics|air bike|battle ropes|bear crawl|boxing|climbing|cycling|elliptical trainer|hiit|high knees|high knee skips|hiking|jump rope|lateral band walks|mountain climber|recumbent bike|rowing machine|running|skating|ski erg|skiing|sled pull|sled push|snowboarding|spinning|sprints|stair machine.*|swimming|treadmill|walking)$/,
+    "Cardio and sports have no reps for Forma to count and judge."],
+  [/farmer|carry/, "In a carry you walk out of the camera's view."],
+  [/stretch|^(yoga|pilates|warm up|downward dog)$/, "Stretches and classes have no reps to judge."],
+  [/jump(?!.*shrug)|burpee|ball slam|wall ball|throw/, "Jumps and throws are too fast for 15 frames a second, and you leave the ground."],
+  [/\bclean\b|snatch|jerk|press under|high pull|muscle up|kipping|jump shrug/, "Olympic and ballistic lifts are too fast, with several phases in one rep."],
+  [/russian twist|cable twist|landmine 180|torso rotation|pallof|bicycle crunch|elbow to knee|renegade row|shoulder taps/,
+    "The main fault is twisting, which one camera angle can't measure."],
+  [/around the world|halo|turkish get up|^spiderman$/, "Circling and get-up moves have no single range of motion to judge."],
+  [/ab scissors|flutter kicks|heel taps|oblique crunch/, "Small alternating moves have no clear full rep to judge."],
+  [/wrist/, "The movement is in the hand, and Forma tracks only the wrist joint."],
+  [/^21s/, "Partial reps are the point of this one, so full-range rules don't apply."],
+];
+
+/** Why Forma can't check this Hevy exercise at all (group E), or null. */
+export function cantCheck(title: string): string | null {
+  const s = title.toLowerCase();
+  return CANT.find(([re]) => re.test(s))?.[1] ?? null;
+}
+
+/**
+ * Which pattern fits a Hevy exercise, from its title. null = no built-in rules: group E (see cantCheck),
+ * timed holds, one-leg and one-arm front-view moves, and anything these rules don't recognize.
+ * Order matters: specific rules first. Never widen a match just to cover more: a wrong judgment is
+ * worse than none.
  */
 export function classify(title: string): string | null {
   const s = title.toLowerCase();
   const has = (re: RegExp) => re.test(s);
-  if (has(/stretch|plank|hold|\bhang\b|walk|run|cycl|bike|elliptical|rowing machine|jump rope|stair|sled|carry|farmer|swim|jog|\bski/)) return null;
-  if (has(/negative|scapular|kipping|isometric|jump|throw|clean|snatch|jerk|burpee/)) return null;
-  if (has(/single arm|one arm/) && has(/lateral raise|crossover|fly/)) return null; // one arm moves: the front-view rules check both
-  if (has(/single leg/) && has(/calf/)) return null; // side view can't tell whether the visible leg is the working one
+  if (cantCheck(title)) return null;
+  if (has(/plank|hold|\bhang\b|wall sit|hollow rock|^superman$/)) return null; // timed holds
+  if (has(/negative|scapular|isometric/)) return null;
+  // One leg: a side view may be tracking the free leg. One arm in a front view: the rules check both arms.
+  if (has(/single leg|one leg|pistol|step up|lateral (lunge|squat|leg raise)/)) return null;
+  if (has(/single arm|one arm/) && has(/lateral raise|crossover|fly|push ?up/)) return null;
+  if (has(/cross body|pinwheel|neck/)) return null; // forearm crosses toward the camera; neck isn't a curl
 
   if (has(/calf press|calf extension/)) return null; // leg-press-style machine: a different movement
   if (has(/seated calf raise/)) return "calfRaiseSeated";
   if (has(/calf raise/)) return "calfRaise";
   if (has(/shrug/)) return "shrug";
+  if (has(/pull ?aparts?/)) return "reverseFly"; // a standing reverse fly with a band
   if (has(/reverse fly/)) return has(/machine|cable/) && !has(/single arm/) ? "reverseFly" : null; // bent-over dumbbell: torso position fits no view
-  if (has(/chest fly|flys?|crossover|pec deck|butterfly/) && !has(/dragonfly/))
+  if (has(/chest fly|flys?|crossover|pec deck|butterfly/) && !has(/dragonfly/))
     return has(/dumbbell/) ? "flyLying" : "flyStanding";
 
   if (has(/lateral raise|side raise/)) return "lateralRaise";
   if (has(/front raise/)) return "frontRaise";
   if (has(/leg extension/)) return "legExtension";
   if (has(/lying leg curl/)) return "legCurlLying";
-  if (has(/leg curl/)) return "legCurlSeated";
+  if (has(/leg curl/) && !has(/standing/)) return "legCurlSeated"; // standing curls start from the other end, one leg at a time
   if (has(/preacher|spider|concentration/) && has(/curl/)) return "curlSupported";
-  if (has(/curl/) && !has(/wrist|nordic|leg/)) return "curl";
+  if (has(/curl/) && !has(/wrist|nordic|leg|drag|overhead/)) return "curl"; // drag curls move the elbows back on purpose; overhead curls face the side view end-on
   if (has(/push ?down|press ?down/)) return "tricepsPushdown";
-  if (has(/skull|triceps? extension|overhead extension|french press/)) return "tricepsOverhead";
+  if (has(/skull|triceps? extension|overhead extension|french press|jm press/)) return "tricepsOverhead";
   if (has(/straight arm (lat )?pulldown/)) return "straightArmPulldown";
   if (has(/pull ?up|chin ?up/)) return "pullUp";
-  if (has(/pulldown|pull down/)) return "pulldown";
-  if (has(/chest supported/)) return null; // inclined torso fits neither row pattern
-  if (has(/\brows?\b/) && has(/seated|cable|machine|iso-lateral|low row/)) return "rowSeated";
-  if (has(/\brows?\b/) && !has(/upright|squat row|renegade/)) return "rowBent";
-  if (has(/push ?up/)) return "pushUp";
-  if (has(/chest press/) && has(/machine|seated/)) return "pressSeated";
-  if (has(/bench press|floor press|chest press|dumbbell press|incline press|decline press/) && !has(/shoulder/)) return "horizontalPress";
+  if (has(/pulldown|pull down|vertical traction/)) return "pulldown";
+  if (has(/inverted row|suspension/) && has(/\brows?\b/)) return null; // the hands hold still; the body moves
+  if (has(/\brows?\b/) && has(/seated|cable|machine|iso-lateral|low row/) && !has(/bent over|upright/)) return "rowSeated";
+  if (has(/\brows?\b/) && !has(/upright|squat row|renegade/)) return "rowBent"; // includes chest-supported rows: the torso stays on the pad
+  if (has(/push ?up/) && !has(/pike/)) return "pushUp"; // a pike push-up keeps the hips bent on purpose
+  if (has(/chest press/) && has(/machine|seated|band/)) return "pressSeated"; // standing band press: hands move across, like the machine
+  if (has(/bench press|floor press|chest press|dumbbell press|incline press|decline press|squeeze press|hex press/) && !has(/shoulder/)) return "horizontalPress";
   if (has(/overhead press|shoulder press|military press|arnold|push press|landmine press/)) return "verticalPress";
-  if (has(/\bdips?\b/) && !has(/hip/)) return "dip";
+  if (has(/\bdips?\b/) && !has(/hip|machine/)) return "dip"; // dip machine: the shoulders stay on the seat
   if (has(/hip thrust|glute bridge/)) return "hipThrust";
   if (has(/romanian|stiff leg|straight leg deadlift|good morning|pull through|swing/)) return "hingeTop";
   if (has(/deadlift|rack pull/)) return "hingeFloor";

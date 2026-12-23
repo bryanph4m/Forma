@@ -2,11 +2,10 @@ import { useAction, useMutation, useQuery } from "convex/react";
 import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { formatWeight, isLift } from "../../convex/shared";
-import { VALIDATED } from "../analysis/analyze";
 import { summarize } from "../analysis/summary";
 import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
-import { CameraDiagram, Header, Item, More, Thumb } from "../ui";
+import { CameraDiagram, Header, Item, More, StateBadge, Thumb } from "../ui";
 
 type Tab = "summary" | "history" | "how";
 
@@ -20,7 +19,6 @@ export function LiftPage({ lift }: { lift: string }) {
   if (ex === undefined) return <><Header title="" back="" /><main className="screen"><p className="muted">Loading…</p></main></>;
   if (ex === null) return <><Header title="Exercise" back="" /><main className="screen"><p>This exercise isn't in your list. <a href="#/add">Add an exercise</a></p></main></>;
   const ready = !!ex.profile || !!ex.reference;
-  const validated = ex.source === "expert" && isLift(lift) && VALIDATED[lift];
   const judge = { profile: ex.profile, reference: ex.reference };
 
   return (
@@ -31,10 +29,12 @@ export function LiftPage({ lift }: { lift: string }) {
           <Thumb url={ex.thumbnailUrl} title={ex.title} large />
           <div className="stack" style={{ gap: 4 }}>
             <h1>{ex.title}</h1>
-            {ready && !validated && <span><span className="pill">Beta</span></span>}
+            <span><StateBadge state={ex.state} /></span>
           </div>
         </div>
-        {ready
+        {ex.state.kind === "cant"
+          ? <p><b>Can't be checked.</b> {ex.state.reason}</p>
+          : ready
           ? <button className="block" onClick={() => go(`check/${lift}`)}>Check form</button>
           : <div className="stack">
               <button className="block" onClick={() => go(`reference/${lift}`)}>Record a reference</button>
@@ -70,7 +70,7 @@ export function LiftPage({ lift }: { lift: string }) {
           </ul>
         ))}
 
-        {tab === "how" && <HowTo ex={ex} ready={ready} />}
+        {tab === "how" && (ex.state.kind === "cant" ? <p className="muted">{ex.state.reason}</p> : <HowTo ex={ex} ready={ready} />)}
       </main>
     </>
   );

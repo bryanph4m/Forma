@@ -28,7 +28,7 @@ const reps = (...rs: (Finding[] | "." | "?")[]): StoredRep[] =>
 
 const base: ExerciseInfo = {
   key: "t:gallery", title: "Squat (Barbell)", thumbnailUrl: null, templateId: null, custom: false, source: "pattern",
-  profile: PATTERN, reference: null, hasOwn: false, patternName: "squat", aiApproved: false, setup: PATTERN.setup, cantSee: PATTERN.cantSee,
+  profile: PATTERN, reference: null, hasOwn: false, patternName: "squat", aiApproved: false, setup: PATTERN.setup, cantSee: PATTERN.cantSee, state: { kind: "beta" },
 };
 const expert: ExerciseInfo = { ...base, key: "squat", source: "expert", profile: SQUAT, patternName: null, setup: SQUAT.setup, cantSee: SQUAT.cantSee };
 // IMG_8490 as its own reference, with the knee curve bent 20° more, so the made-up "straighter knee" deviation shows.

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { go } from "./session";
 import type { View } from "./analysis/track";
+import type { State } from "./analysis/state";
 
 // Forma's shared pieces: header bar, tab bar, list rows, thumbnails, icons (Forma's own line icons,
 // never Hevy's), the camera diagram and the film / choose-a-video buttons.
@@ -60,8 +61,8 @@ export function Thumb({ url, title, large }: { url: string | null | undefined; t
   return url ? <img className={cls} src={url} alt="" /> : <span className={cls} aria-hidden>{title.charAt(0)}</span>;
 }
 
-/** A full-width list row: picture, title, one grey line, chevron. */
-export function Item({ href, onClick, thumb, title, sub, wrap }: { href?: string; onClick?: () => void; thumb?: ReactNode; title: ReactNode; sub?: ReactNode; wrap?: boolean }) {
+/** A full-width list row: picture, title, one grey line, an optional pill, chevron. Without href or onClick it's a plain row. */
+export function Item({ href, onClick, thumb, title, sub, wrap, badge }: { href?: string; onClick?: () => void; thumb?: ReactNode; title: ReactNode; sub?: ReactNode; wrap?: boolean; badge?: ReactNode }) {
   const body = (
     <>
       {thumb}
@@ -69,11 +70,19 @@ export function Item({ href, onClick, thumb, title, sub, wrap }: { href?: string
         <span className="item-title">{title}</span>
         {sub && <span className={`item-sub${wrap ? " wrap" : ""}`}>{sub}</span>}
       </span>
-      <span className="chev"><Icon.chevron /></span>
+      {badge}
+      {(href || onClick) && <span className="chev"><Icon.chevron /></span>}
     </>
   );
-  return href ? <a className="item" href={href}>{body}</a> : <button className="item" onClick={onClick}>{body}</button>;
+  return href ? <a className="item" href={href}>{body}</a> : onClick ? <button className="item" onClick={onClick}>{body}</button> : <div className="item">{body}</div>;
 }
+
+/** Ready and Beta as a pill; the other two states are said in words (see stateLine). */
+export function StateBadge({ state }: { state: State }) {
+  return state.kind === "beta" ? <span className="pill">Beta</span> : state.kind === "ready" ? <span className="pill ready">Ready</span> : null;
+}
+export const stateLine = (state: State) =>
+  state.kind === "cant" ? `Can't be checked: ${state.reason}` : state.kind === "record" ? "Record a reference to start" : null;
 
 /** Film a set with the camera, or choose one from Photos: the same picker either way, one with capture. */
 export function VideoPick({ onPick, disabled }: { onPick: (f: File) => void; disabled?: boolean }) {
