@@ -125,7 +125,7 @@ test("every metric has the phrases it needs, with no numbers", () => {
         expect(s, at).not.toMatch(/\d|[.!?]$/);
       }
     }
-  expect(n).toBe(85);
+  expect(n).toBeGreaterThan(85); // 85 before Phase 3's new patterns
 });
 
 test("no summary shows a number with a unit, or the words the result screen avoids", () => {

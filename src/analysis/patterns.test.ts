@@ -23,28 +23,28 @@ test("Hevy titles map to the right pattern, and cardio, holds and unknowns to no
     ["Lateral Raise (Dumbbell)", "lateralRaise"], ["Single Arm Lateral Raise (Cable)", null], ["Front Raise (Dumbbell)", "frontRaise"],
     ["Lat Pulldown (Cable)", "pulldown"], ["Straight Arm Lat Pulldown (Cable)", "straightArmPulldown"], ["Pull Up", "pullUp"],
     ["Negative Pull Up", null], ["Seated Cable Row - V Grip (Cable)", "rowSeated"], ["Bent Over Row (Barbell)", "rowBent"],
-    ["Upright Row (Barbell)", null], ["Chest Supported Incline Row (Dumbbell)", "rowBent"], ["Bench Press (Dumbbell)", "horizontalPress"],
+    ["Upright Row (Barbell)", "uprightRow"], ["Chest Supported Incline Row (Dumbbell)", "rowBent"], ["Bench Press (Dumbbell)", "horizontalPress"],
     ["Incline Bench Press (Barbell)", "horizontalPress"], ["Chest Press (Machine)", "pressSeated"], ["Push Up", "pushUp"],
     ["Shoulder Press (Dumbbell)", "verticalPress"], ["Standing Military Press (Barbell)", "verticalPress"], ["Triceps Pushdown", "tricepsPushdown"],
     ["Skullcrusher (Barbell)", "tricepsOverhead"], ["Triceps Dip", "dip"], ["Hip Thrust (Barbell)", "hipThrust"],
     ["Romanian Deadlift (Barbell)", "hingeTop"], ["Deadlift (Trap bar)", "hingeFloor"], ["Goblet Squat", "squat"],
     ["Front Squat", "squat"], ["Bulgarian Split Squat (Dumbbell)", "lunge"], ["Hanging Leg Raise", "legRaise"],
     ["Hanging Knee Raise", "kneeRaise"], ["Leg Extension (Machine)", "legExtension"], ["Plank", null], ["Running", null],
-    ["Jump Squat", null], ["Face Pull", null],
+    ["Jump Squat", null], ["Face Pull", "facePull"],
     ["Standing Calf Raise (Barbell)", "calfRaise"], ["Seated Calf Raise", "calfRaiseSeated"], ["Single Leg Standing Calf Raise", null],
-    ["Calf Press (Machine)", null], ["Shrug (Dumbbell)", "shrug"], ["Jump Shrug", null],
+    ["Calf Press (Machine)", "calfPress"], ["Shrug (Dumbbell)", "shrug"], ["Jump Shrug", null],
     ["Chest Fly (Dumbbell)", "flyLying"], ["Incline Chest Fly (Dumbbell)", "flyLying"], ["Butterfly (Pec Deck)", "flyStanding"],
     ["Cable Fly Crossovers", "flyStanding"], ["Seated Chest Flys (Cable)", "flyStanding"], ["Single Arm Cable Crossover", null],
     ["Rear Delt Reverse Fly (Machine)", "reverseFly"], ["Rear Delt Reverse Fly (Dumbbell)", null], ["Chest Supported Reverse Fly (Dumbbell)", null],
-    ["Dragonfly", null],
+    ["Dragonfly", "dragonFlag"],
   ];
   for (const [title, want] of cases) expect(classify(title), title).toBe(want);
 });
 
 test("Dec 22 fixes: titles that were judged by the wrong rules", () => {
   const cases: [string, string | null][] = [
-    ["Pike Pushup", null], ["One Arm Push Up", null], ["Inverted Row", null], ["Low Row (Suspension)", null], ["Seated Dip Machine", null],
-    ["Upright Row (Cable)", null], ["Drag Curl", null], ["Overhead Curl (Cable)", null], ["21s Bicep Curl", null], ["Deadlift High Pull", null],
+    ["Pike Pushup", "pikePushUp"], ["One Arm Push Up", null], ["Inverted Row", "invertedRow"], ["Low Row (Suspension)", "invertedRow"], ["Seated Dip Machine", "dipMachine"],
+    ["Upright Row (Cable)", "uprightRow"], ["Drag Curl", "dragCurl"], ["Overhead Curl (Cable)", "overheadCurl"], ["21s Bicep Curl", null], ["Deadlift High Pull", null],
     ["Lying Neck Curls", null], ["Lying Neck Curls (Weighted)", null], ["Lateral Leg Raises", null], ["Lateral Lunge", null], ["Lateral Squat", null],
     ["Cross Body Hammer Curl", null], ["Pinwheel Curl (Dumbbell)", null], ["Single Leg Extensions", null], ["Standing Leg Curls", null],
     ["Single Leg Glute Bridge", null], ["Single Leg Hip Thrust", null], ["Single Leg Hip Thrust (Dumbbell)", null],
@@ -70,7 +70,7 @@ test("group A: Hevy titles an existing pattern fits", () => {
   // Look-alikes that must not match: a walk is cardio, a chest-supported fly is bent-over, a plate squeeze isn't a bench press
   expect(cantCheck("Walking")).toMatch(/Cardio/);
   expect(classify("Chest Supported Reverse Fly (Dumbbell)")).toBeNull();
-  expect(classify("Plate Squeeze (Svend Press)")).toBeNull();
+  expect(classify("Plate Squeeze (Svend Press)")).toBe("frontPress"); // its own pattern, not the bench press
 });
 
 test("group E: every can't-check title has its reason, and no pattern", () => {

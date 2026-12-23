@@ -19,7 +19,7 @@ const HIP = ang("shoulder", "hip", "knee");
 const SHOULDER = ang("elbow", "shoulder", "hip"); // ~15 arm at the side, 90 forward, 170 overhead
 const TORSO: Measure = { kind: "lean", from: "hip", to: "shoulder" }; // + leaning toward the way you face
 
-type Read = Pick<MetricDef, "at" | "over" | "reduce" | "relative">;
+type Read = Pick<MetricDef, "at" | "over" | "reduce" | "relative" | "abs">;
 const atTurn: Read = { at: "turn" }, atStart: Read = { at: "start" }, atEnd: Read = { at: "end" };
 const repRange: Read = { over: "rep", reduce: "range" }, repMin: Read = { over: "rep", reduce: "min" };
 
@@ -29,6 +29,13 @@ function rule(id: string, label: string, measure: Measure, read: Read, r: Metric
   return { id, label, unit, measure, ...read, rule: r, cue: { fault, cue, filming, ...(you && { you }), ...(youDrift && { youDrift }) } };
 }
 const riseMax = (from: "rep"): Read => ({ over: from, relative: true, reduce: "max" });
+const dropMin: Read = { over: "rep", relative: true, reduce: "min" };
+const moveMax: Read = { over: "rep", relative: true, abs: true, reduce: "max" };
+const repMax: Read = { over: "rep", reduce: "max" };
+const ANKLE = ang("knee", "ankle", "toe");
+const LYING = "Film from the side at floor level, your whole body in frame.";
+const MACHINE = "Film from the side at seat height, your whole body in frame and clear of the machine's frame.";
+const HANGING = "Film from the side with the bar and your whole body in frame.";
 const WRIST_SPAN: Measure = { kind: "spanRatio", a: ["L.wrist", "R.wrist"], b: ["L.shoulder", "R.shoulder"] }; // wrist gap ÷ shoulder width
 
 const SIDE_SETUP = "Film from the side, whole body in frame, camera at about hip height.";
@@ -36,13 +43,13 @@ const FRONT_SETUP = "Film from the front, whole body in frame, camera at about c
 const SIDE_CANT_SEE = "This side view can't see movement toward or away from the camera, such as knees caving in or one side working harder.";
 const FRONT_CANT_SEE = "This front view can't see movement toward or away from the camera, such as leaning forward or the path of the weight.";
 
-function pattern(id: string, name: string, view: View, signal: Signal, metrics: MetricDef[]): Pattern {
+function pattern(id: string, name: string, view: View, signal: Signal, metrics: MetricDef[], o: { setup?: string; cantSee?: string } = {}): Pattern {
   const needs = [...new Set<PointRef>([...(signal.span ?? [signal.point]), ...metrics.flatMap((m) => measurePoints(m.measure))])];
   return {
     id, name, view, metrics, needs, hevyTitle: "",
     signal: { ...signal, adaptive: true },
-    setup: view === "side" ? SIDE_SETUP : FRONT_SETUP,
-    cantSee: view === "side" ? SIDE_CANT_SEE : FRONT_CANT_SEE,
+    setup: o.setup ?? (view === "side" ? SIDE_SETUP : FRONT_SETUP),
+    cantSee: o.cantSee ?? (view === "side" ? SIDE_CANT_SEE : FRONT_CANT_SEE),
   };
 }
 
@@ -185,6 +192,157 @@ export const PATTERNS: Pattern[] = [
     rule("elbowsL", "Left elbow movement", ang("L.shoulder", "L.elbow", "L.wrist"), repRange, { max: 35, drift: 10 }, ["Bent and straightened the left arm", "you bend and straighten your left arm", "your left elbow moves more"], "Keep your elbows softly bent and move from the shoulders.", "Keep both arms in frame."),
     rule("elbowsR", "Right elbow movement", ang("R.shoulder", "R.elbow", "R.wrist"), repRange, { max: 35, drift: 10 }, ["Bent and straightened the right arm", "you bend and straighten your right arm", "your right elbow moves more"], "Keep your elbows softly bent and move from the shoulders.", "Keep both arms in frame."),
   ]),
+
+  // ---------- Group B (Dec 22): new patterns, lenient drafts for Bryan's review ----------
+  pattern("legPress", "leg press", "side", { point: "knee", axis: "y", startsAt: "bottom" }, [
+    rule("depth", "Knee angle at the bottom", KNEE, atTurn, { max: 100, drift: 15 }, ["Didn't lower far enough", "you don't lower the sled far enough", "your knees bend less at the bottom"], "Lower until your knees bend to about a right angle.", MACHINE),
+    rule("lockout", "Knee angle at the top", KNEE, atEnd, { min: 150, drift: -10 }, ["Didn't press all the way", "you don't press all the way out", "your legs straighten less at the top"], "Press until your legs are nearly straight.", MACHINE),
+  ], { setup: MACHINE, cantSee: "This side view can't see your knees caving in, or your lower back peeling off the pad." }),
+  pattern("calfPress", "calf press", "side", { point: "toe", axis: "y", startsAt: "bottom" }, [
+    rule("range", "Ankle movement", ANKLE, repRange, { min: 20, drift: -8 }, ["Short range at the ankle", "you barely move your ankles", "your ankles move less"], "Let your heels sink, then push all the way onto the balls of your feet.", "Keep your feet and ankles in frame, clear of the footplate."),
+    rule("knees", "Most bent knee angle", KNEE, repMin, { min: 150, drift: -10 }, ["Bent the knees", "you bend your knees", "you bend your knees more"], "Keep your knees straight and let only your ankles move.", MACHINE),
+  ], { setup: MACHINE, cantSee: "This side view can't see your feet rolling in or out." }),
+  pattern("facePull", "face pull", "side", { point: "wrist", axis: "x", startsAt: "top" }, [
+    rule("pull", "Elbow angle at full pull", ELBOW, atTurn, { max: 100, drift: 15 }, ["Short pull", "you don't pull the rope all the way to your face", "you pull less far"], "Pull the rope all the way to your face.", sideOn),
+    rule("elbowsHigh", "Upper-arm height at full pull", SHOULDER, atTurn, { min: 60, drift: -15 }, ["Elbows dropped", "your elbows drop below your shoulders", "your elbows end lower"], "Keep your elbows high, about level with your shoulders.", "Film at shoulder height so your elbows show."),
+    rule("torsoSwing", "Torso movement during the rep", TORSO, repRange, { max: 20, drift: 10 }, ["Leaned back to pull", "you lean back to pull", "you lean back more"], "Stand still and pull with your shoulders.", sideOn),
+  ], { cantSee: "This side view can't see how wide your elbows go or whether your hands turn out." }),
+  pattern("uprightRow", "upright row", "front", { point: "L.wrist", axis: "y", startsAt: "bottom" }, [
+    rule("heightL", "Left elbow height", ang("L.elbow", "L.shoulder", "L.hip"), atTurn, { min: 70, drift: -15 }, ["Left elbow stayed low", "your left elbow doesn't reach shoulder height", "your left elbow stops lower"], "Lead with your elbows up to shoulder height.", "Face the camera square on."),
+    rule("heightR", "Right elbow height", ang("R.elbow", "R.shoulder", "R.hip"), atTurn, { min: 70, drift: -15 }, ["Right elbow stayed low", "your right elbow doesn't reach shoulder height", "your right elbow stops lower"], "Lead with your elbows up to shoulder height.", "Face the camera square on."),
+    rule("sway", "Side-to-side torso movement", { kind: "lean", from: "midHip", to: "midShoulder" }, repRange, { max: 12, drift: 8 }, ["Swayed to lift the weight", "you sway to lift the weight", "you sway more"], "Stand still and lift with your shoulders.", "Face the camera square on."),
+  ], { cantSee: "This front view can't see the bar drifting away from your body." }),
+  pattern("crunch", "crunch", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("lift", "Shoulder lift", { kind: "y", point: "shoulder", scale: "torso" }, riseMax("rep"), { min: 0.15, drift: -0.08 }, ["Barely lifted the shoulders", "you barely lift your shoulders", "your shoulders lift less"], "Curl up until your shoulder blades clear the floor.", LYING, "torsos"),
+    rule("hipsDown", "Hip lift", { kind: "y", point: "hip", scale: "torso" }, riseMax("rep"), { max: 0.15 }, ["Hips came up", "your hips lift off the floor", undefined], "Keep your lower back and hips on the floor.", LYING, "torsos"),
+  ], { setup: LYING, cantSee: "This side view can't see your spine curling, only how far your shoulders lift." }),
+  pattern("sitUp", "sit-up", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("top", "Torso angle at the top", { kind: "elevation", from: "hip", to: "shoulder" }, atTurn, { min: 60, drift: -12 }, ["Didn't sit all the way up", "you don't sit all the way up", "you sit up less far"], "Sit all the way up until your torso is nearly upright.", LYING),
+    rule("feet", "Foot lift", { kind: "y", point: "ankle", scale: "shin" }, riseMax("rep"), { max: 0.3 }, ["Feet came up", "your feet lift off the floor", undefined], "Keep your feet on the floor; use your abs, not momentum.", LYING, "shins"),
+  ], { setup: LYING, cantSee: "This side view can't see you pulling on your neck." }),
+  pattern("vUp", "V-up", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("fold", "Hip angle at the top", HIP, atTurn, { max: 75, drift: 15 }, ["Didn't fold far enough", "you don't fold far enough", "you fold less far"], "Bring your hands and feet together over your hips.", LYING),
+    rule("straightLegs", "Most bent knee angle", KNEE, repMin, { min: 140, drift: -10 }, ["Bent the knees", "you bend your knees", "you bend your knees more"], "Keep your legs nearly straight.", LYING),
+  ], { setup: LYING }),
+  pattern("reverseCrunch", "reverse crunch", "side", { point: "hip", axis: "y", startsAt: "bottom" }, [
+    rule("lift", "Hip lift", { kind: "y", point: "hip", scale: "torso" }, riseMax("rep"), { min: 0.1, drift: -0.05 }, ["Hips stayed down", "your hips don't lift off the floor", "your hips lift less"], "Curl your hips up off the floor, knees toward your chest.", LYING, "torsos"),
+    rule("fold", "Hip angle at the top", HIP, atTurn, { max: 75, drift: 15 }, ["Knees stopped short", "your knees don't come in to your chest", "your knees come in less"], "Bring your knees in toward your chest.", LYING),
+  ], { setup: LYING, cantSee: "This side view can't see your spine curling, only your hips." }),
+  pattern("crunchKneeling", "kneeling crunch", "side", { point: "shoulder", axis: "y", startsAt: "top" }, [
+    rule("curl", "Shoulder drop", { kind: "y", point: "shoulder", scale: "torso" }, dropMin, { max: -0.15, drift: 0.08 }, ["Barely curled down", "you barely curl down", "you curl down less"], "Curl your chest down toward your hips.", sideOn, "torsos"),
+    rule("hipsStill", "Hip movement", { kind: "x", point: "hip", scale: "torso" }, moveMax, { max: 0.25, drift: 0.12 }, ["Sat back with the hips", "you sit back with your hips", "your hips move more"], "Keep your hips still and curl with your abs.", sideOn, "torsos"),
+  ], { cantSee: "This side view can't tell your spine curling from bending at the hips, so it watches your hips stay still." }),
+  pattern("backExtension", "back extension", "side", { point: "shoulder", axis: "y", startsAt: "top" }, [
+    rule("depth", "Hip angle at the bottom", HIP, atTurn, { max: 120, drift: 15 }, ["Didn't lower far enough", "you don't lower far enough", "you lower less far"], "Lower your chest until your hips bend well past a right angle.", sideOn),
+    rule("lockout", "Hip angle at the top", HIP, atEnd, { min: 160, drift: -10 }, ["Didn't come up straight", "you don't come up to a straight line", "you finish lower"], "Rise until your body is in one straight line.", sideOn),
+  ], { cantSee: "This side view can't see you arching past straight at the top, or your back rounding." }),
+  pattern("backExtensionMachine", "seated back extension", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("extend", "Torso lean at the top", TORSO, atTurn, { max: 10, drift: 8 }, ["Didn't sit all the way up", "you don't extend all the way back", "you stop further forward"], "Push back until your torso is upright.", MACHINE),
+  ], { setup: MACHINE, cantSee: "This side view can't see your back rounding." }),
+  pattern("reverseHyper", "reverse hyperextension", "side", { point: "ankle", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Hip angle at the top", HIP, atTurn, { min: 160, drift: -10 }, ["Legs stopped low", "your legs don't rise to in line with your body", "your legs stop lower"], "Raise your legs until they're in line with your torso.", sideOn),
+    rule("knees", "Most bent knee angle", KNEE, repMin, { min: 120, drift: -15 }, ["Bent the knees", "you bend your knees", "you bend your knees more"], "Keep your legs long.", sideOn),
+  ], { cantSee: "This side view can't see you arching past straight at the top." }),
+  pattern("hamstringLower", "Nordic curl", "side", { point: "shoulder", axis: "y", startsAt: "top" }, [
+    rule("hipsStraight", "Lowest hip angle", HIP, repMin, { min: 145, drift: -10 }, ["Bent at the hips", "you bend at the hips", "you bend at the hips more"], "Keep a straight line from knees to shoulders as you lower.", sideOn),
+    rule("depth", "Knee angle at the bottom", KNEE, atTurn, { min: 130, drift: -15 }, ["Didn't lower far enough", "you don't lower far enough", "you lower less far"], "Lower as far as you can control.", sideOn),
+  ]),
+  pattern("hipAbduction", "hip abduction", "front", { point: "L.knee", span: ["L.knee", "R.knee"], axis: "x", startsAt: "bottom" }, [
+    rule("open", "Knee spread at full open", { kind: "spanRatio", a: ["L.knee", "R.knee"], b: ["L.hip", "R.hip"] }, atTurn, { min: 1.8, drift: -0.3 }, ["Didn't open wide", "you don't push your knees wide", "your knees open less"], "Push your knees out as wide as you can.", "Face the camera square on, knees in frame.", "×"),
+    rule("sway", "Side-to-side torso movement", { kind: "lean", from: "midHip", to: "midShoulder" }, repRange, { max: 10, drift: 8 }, ["Rocked the body", "you rock your body", "you rock more"], "Sit still and move only your legs.", "Face the camera square on."),
+  ], { setup: "Film from the front at seat height, knees and hips in frame.", cantSee: "This front view can't see you leaning back into the seat." }),
+  pattern("hipAdduction", "hip adduction", "front", { point: "L.knee", span: ["L.knee", "R.knee"], axis: "x", startsAt: "top" }, [
+    rule("close", "Knee spread at full squeeze", { kind: "spanRatio", a: ["L.knee", "R.knee"], b: ["L.hip", "R.hip"] }, atTurn, { max: 1.5, drift: 0.3 }, ["Didn't close fully", "you don't bring your knees together", "your knees stay further apart"], "Squeeze your knees together.", "Face the camera square on, knees in frame.", "×"),
+    rule("sway", "Side-to-side torso movement", { kind: "lean", from: "midHip", to: "midShoulder" }, repRange, { max: 10, drift: 8 }, ["Rocked the body", "you rock your body", "you rock more"], "Sit still and move only your legs.", "Face the camera square on."),
+  ], { setup: "Film from the front at seat height, knees and hips in frame.", cantSee: "This front view can't see you leaning back into the seat." }),
+  pattern("pullover", "pullover", "side", { point: "wrist", axis: "y", startsAt: "top" }, [
+    rule("stretch", "Arm angle at full stretch", SHOULDER, atTurn, { min: 140, drift: -15 }, ["Short stretch", "you don't take the weight far enough back", "you take the weight back less far"], "Lower the weight back until your arms are in line with your body.", "Film from the side at bench height, arms in frame overhead."),
+    rule("elbows", "Elbow movement", ELBOW, repRange, { max: 30, drift: 10 }, ["Bent and straightened the arms", "you bend and straighten your arms", "your elbows move more"], "Keep a fixed, slight bend in your elbows.", sideOn),
+  ], { setup: "Film from the side at bench height, your whole body and the weight in frame." }),
+  pattern("pulloverMachine", "machine pullover", "side", { point: "wrist", axis: "y", startsAt: "top" }, [
+    rule("pull", "Arm angle at the bottom", SHOULDER, atTurn, { max: 60, drift: 15 }, ["Short pull", "you don't pull all the way down", "you pull less far"], "Pull until your arms reach your sides.", MACHINE),
+    rule("torsoSwing", "Torso movement during the rep", TORSO, repRange, { max: 15, drift: 8 }, ["Rocked forward", "you rock your torso", "you rock more"], "Keep your back against the pad.", MACHINE),
+  ], { setup: MACHINE }),
+  pattern("invertedRow", "inverted row", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("pull", "Elbow angle at the top", ELBOW, atTurn, { max: 100, drift: 15 }, ["Short pull", "you don't pull your chest to the bar", "you pull less high"], "Pull your chest all the way to the bar.", HANGING),
+    rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Hips sagged", "your hips sag", "your hips sag more"], "Brace so your body stays in one straight line.", HANGING),
+  ], { setup: HANGING }),
+  pattern("toesToBar", "toes to bar", "side", { point: "ankle", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Hip angle at the top", HIP, atTurn, { max: 60, drift: 15 }, ["Feet stopped short of the bar", "your feet don't reach the bar", "your feet stop lower"], "Bring your toes all the way up to the bar.", HANGING),
+    rule("swing", "Torso movement during the rep", TORSO, repRange, { max: 30, drift: 10 }, ["Swung to get up", "you swing to get your feet up", "you swing more"], "Control the swing and lift with your abs.", HANGING),
+  ], { setup: HANGING }),
+  pattern("sideBend", "side bend", "front", { point: "midShoulder", axis: "y", startsAt: "top" }, [
+    { id: "tilt", label: "Sideways tilt at the bottom", unit: "°", measure: { kind: "lean", from: "midHip", to: "midShoulder" }, at: "turn", abs: true, rule: { min: 15, drift: -8 },
+      cue: { fault: "Short range", you: "you barely bend to the side", youDrift: "you bend less far", cue: "Bend straight to the side as far as you can.", filming: "Face the camera square on." } },
+    rule("hipsStill", "Sideways hip movement", { kind: "x", point: "midHip", scale: "torso" }, moveMax, { max: 0.2, drift: 0.1 }, ["Hips shifted", "your hips shift to the side", "your hips shift more"], "Keep your hips still and bend at the waist.", "Face the camera square on.", "torsos"),
+  ], { cantSee: "This front view can't see you leaning forward or back as you bend." }),
+  pattern("dipMachine", "dip machine", "side", { point: "wrist", axis: "y", startsAt: "top" }, [
+    rule("lockout", "Elbow angle at the bottom", ELBOW, atTurn, { min: 150, drift: -10 }, ["Didn't straighten the arms", "you don't fully straighten your arms", "your arms straighten less"], "Press down until your elbows lock out.", MACHINE),
+  ], { setup: MACHINE }),
+  pattern("overheadCurl", "overhead curl", "front", { point: "L.wrist", span: ["L.wrist", "R.wrist"], axis: "x", startsAt: "top" }, [
+    rule("curlL", "Left elbow angle at full curl", ang("L.shoulder", "L.elbow", "L.wrist"), atTurn, { max: 80, drift: 15 }, ["Left arm didn't curl in", "your left arm doesn't curl all the way in", "your left arm curls less"], "Curl until your hands come in by your head.", "Face the camera square on, both arms in frame."),
+    rule("curlR", "Right elbow angle at full curl", ang("R.shoulder", "R.elbow", "R.wrist"), atTurn, { max: 80, drift: 15 }, ["Right arm didn't curl in", "your right arm doesn't curl all the way in", "your right arm curls less"], "Curl until your hands come in by your head.", "Face the camera square on, both arms in frame."),
+    rule("elbowsUpL", "Left upper-arm height", ang("L.elbow", "L.shoulder", "L.hip"), repMin, { min: 60, drift: -15 }, ["Left elbow dropped", "your left elbow drops", "your left elbow drops more"], "Keep your upper arms up and still.", "Face the camera square on."),
+  ], { setup: "Film from the front, arms and torso in frame.", cantSee: "This front view can't see your elbows drifting forward or back." }),
+  pattern("dragCurl", "drag curl", "side", { point: "wrist", axis: "y", startsAt: "bottom" }, [
+    rule("top", "Elbow angle at the top", ELBOW, atTurn, { max: 80, drift: 15 }, ["Didn't curl all the way up", "you don't curl all the way up", "you stop lower at the top"], "Drag the bar up your body as high as it goes.", sideOn),
+    rule("bottom", "Elbow angle at the bottom", ELBOW, atStart, { min: 140, drift: -10 }, ["Didn't lower all the way", "you don't lower all the way", "your arms stay more bent at the bottom"], "Lower until your arms are nearly straight.", sideOn),
+    rule("swing", "Torso movement during the rep", TORSO, repRange, { max: 12, drift: 8 }, ["Swung the body", "you swing your body", "your body swings more"], "Stand still and let only your arms move.", sideOn),
+  ]),
+  pattern("pikePushUp", "pike push-up", "side", { point: "shoulder", axis: "y", startsAt: "top" }, [
+    rule("depth", "Elbow angle at the bottom", ELBOW, atTurn, { max: 100, drift: 15 }, ["Didn't lower far enough", "you don't lower far enough", "you stay higher at the bottom"], "Lower until your head nearly touches the floor.", "Keep your whole body, feet included, in frame."),
+    rule("lockout", "Elbow angle at the top", ELBOW, atEnd, { min: 150, drift: -10 }, ["Soft lockout", "you don't fully straighten your arms at the top", "your arms straighten less at the top"], "Push until your arms are straight.", sideOn),
+  ]),
+  pattern("abWheel", "ab wheel", "side", { point: "shoulder", axis: "y", startsAt: "top" }, [
+    rule("reach", "Arm angle at full rollout", SHOULDER, atTurn, { min: 130, drift: -15 }, ["Short rollout", "you don't roll out far enough", "you roll out less far"], "Roll out until your arms are nearly in line with your body.", LYING),
+    rule("hips", "Hip angle at full rollout", HIP, atTurn, { min: 140, drift: -10 }, ["Hips stayed bent", "you keep your hips bent instead of reaching long", "your hips bend more"], "Open your hips as you roll out, keeping your abs braced.", LYING),
+  ], { setup: LYING, cantSee: "This side view can't see your lower back arching, which matters most here." }),
+  pattern("yRaise", "Y raise", "front", { point: "L.wrist", axis: "y", startsAt: "bottom" }, [
+    rule("heightL", "Left arm height", ang("L.elbow", "L.shoulder", "L.hip"), atTurn, { min: 120, drift: -15 }, ["Left arm stopped low", "your left arm doesn't reach the Y", "your left arm stops lower"], "Raise your arms up and out into a Y.", "Face the camera square on."),
+    rule("heightR", "Right arm height", ang("R.elbow", "R.shoulder", "R.hip"), atTurn, { min: 120, drift: -15 }, ["Right arm stopped low", "your right arm doesn't reach the Y", "your right arm stops lower"], "Raise your arms up and out into a Y.", "Face the camera square on."),
+    rule("sway", "Side-to-side torso movement", { kind: "lean", from: "midHip", to: "midShoulder" }, repRange, { max: 12, drift: 8 }, ["Swayed to lift", "you sway to lift the weight", "you sway more"], "Stand still and lift with your shoulders.", "Face the camera square on."),
+  ]),
+  pattern("overheadRaise", "overhead raise", "side", { point: "wrist", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Arm angle at the top", SHOULDER, atTurn, { min: 140, drift: -15 }, ["Didn't raise overhead", "you don't raise the weight overhead", "your arms stop lower"], "Raise the weight until your arms point overhead.", "Film far enough back that the weight stays in frame overhead."),
+    rule("swing", "Torso movement during the rep", TORSO, repRange, { max: 12, drift: 8 }, ["Swung the body", "you swing your body", "your body swings more"], "Stand still and lift with your shoulders.", sideOn),
+  ]),
+  pattern("frontPress", "plate press", "side", { point: "wrist", axis: "x", startsAt: "bottom" }, [
+    rule("lockout", "Elbow angle at full press", ELBOW, atTurn, { min: 150, drift: -10 }, ["Didn't straighten the arms", "you don't straighten your arms", "your arms straighten less"], "Press until your arms are straight out in front.", sideOn),
+    rule("height", "Arm height at full press", SHOULDER, atTurn, { min: 60, drift: -15 }, ["Pressed too low", "you press too low", "you press lower"], "Press straight out at chest height.", sideOn),
+    rule("swing", "Torso movement during the rep", TORSO, repRange, { max: 12, drift: 8 }, ["Leaned back", "you lean back as you press", "you lean back more"], "Stand tall and brace.", sideOn),
+  ]),
+  pattern("sissySquat", "sissy squat", "side", { point: "hip", axis: "y", startsAt: "top" }, [
+    rule("depth", "Knee angle at the bottom", KNEE, atTurn, { max: 100, drift: 15 }, ["Didn't lower far enough", "you don't lower far enough", "you stay higher at the bottom"], "Lower until your knees bend past a right angle.", sideOn),
+    rule("hipsOpen", "Lowest hip angle", HIP, repMin, { min: 140, drift: -10 }, ["Bent at the hips", "you bend at the hips", "you bend at the hips more"], "Keep a straight line from knees to shoulders.", sideOn),
+  ]),
+  pattern("frogPump", "frog pump", "side", { point: "hip", axis: "y", startsAt: "bottom" }, [
+    rule("height", "Hip height at the top", { kind: "elevation", from: "shoulder", to: "hip" }, atTurn, { min: 15, drift: -6 }, ["Hips stopped low", "your hips don't rise high enough", "your hips rise less"], "Drive your hips up until they're in line with your shoulders and knees.", LYING),
+  ], { setup: LYING, cantSee: "This side view can't see your knees, which point to the sides, so it judges only how high your hips rise." }),
+  pattern("jackknife", "suspension jackknife", "side", { point: "hip", axis: "y", startsAt: "bottom" }, [
+    rule("tuck", "Hip angle at full tuck", HIP, atTurn, { max: 100, drift: 15 }, ["Short tuck", "you don't pull your knees in far enough", "your knees come in less"], "Pull your knees all the way in under your chest.", LYING),
+    rule("bodyLine", "Hip angle at the start", HIP, atStart, { min: 150, drift: -10 }, ["Hips sagged", "your hips sag between reps", "your hips sag more"], "Return to a straight plank between reps.", LYING),
+  ], { setup: LYING }),
+  pattern("scapPull", "scapular pull-up", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("arms", "Most bent elbow angle", ELBOW, repMin, { min: 150, drift: -10 }, ["Bent the arms", "you bend your elbows", "you bend your elbows more"], "Keep your arms straight; only your shoulder blades move.", HANGING),
+    rule("rise", "Shoulder rise", { kind: "y", point: "shoulder", scale: "torso" }, riseMax("rep"), { min: 0.05, drift: -0.03 }, ["Barely moved", "you barely move your shoulders", "your shoulders move less"], "Pull your shoulder blades down to lift your body.", HANGING, "torsos"),
+  ], { setup: HANGING }),
+  pattern("plankPushUp", "plank up-down", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+    rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Hips sagged or piked", "your hips sag or pike", "your body line bends more"], "Brace so your body stays in one straight line.", LYING),
+    rule("lockout", "Elbow angle at the top", ELBOW, atTurn, { min: 150, drift: -10 }, ["Soft lockout", "you don't straighten your arms at the top", "your arms straighten less"], "Push all the way up onto straight arms.", LYING),
+  ], { setup: LYING, cantSee: "This side view can't see your hips twisting as you switch arms." }),
+  pattern("dragonFlag", "dragon flag", "side", { point: "ankle", axis: "y", startsAt: "top" }, [
+    rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Bent at the hips", "you bend at the hips", "you bend at the hips more"], "Keep your body in one straight line from shoulders to feet.", LYING),
+    rule("depth", "Body angle at the bottom", { kind: "elevation", from: "shoulder", to: "ankle" }, atTurn, { max: 30, drift: 10 }, ["Didn't lower far enough", "you don't lower far enough", "you lower less far"], "Lower until your body is close to the bench.", LYING),
+  ], { setup: LYING }),
+  pattern("frontLeverRaise", "front lever raise", "side", { point: "ankle", axis: "y", startsAt: "bottom" }, [
+    rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Bent at the hips", "you bend at the hips", "you bend at the hips more"], "Keep your body straight as you raise it.", HANGING),
+    rule("height", "Body angle at the top", { kind: "elevation", from: "shoulder", to: "ankle" }, atTurn, { min: -20, drift: -10 }, ["Body stopped below level", "you don't raise your body to level", "your body stops lower"], "Raise your body until it's level with the floor.", HANGING),
+  ], { setup: HANGING }),
+  pattern("tatePress", "Tate press", "front", { point: "L.wrist", axis: "y", startsAt: "top" }, [
+    rule("depthL", "Left elbow angle at the bottom", ang("L.shoulder", "L.elbow", "L.wrist"), atTurn, { max: 100, drift: 15 }, ["Left arm didn't lower", "your left elbow doesn't bend far enough", "your left elbow bends less"], "Lower the dumbbells to your chest by bending your elbows out.", "Film from your feet, both arms in frame."),
+    rule("depthR", "Right elbow angle at the bottom", ang("R.shoulder", "R.elbow", "R.wrist"), atTurn, { max: 100, drift: 15 }, ["Right arm didn't lower", "your right elbow doesn't bend far enough", "your right elbow bends less"], "Lower the dumbbells to your chest by bending your elbows out.", "Film from your feet, both arms in frame."),
+    rule("lockoutL", "Left elbow angle at the top", ang("L.shoulder", "L.elbow", "L.wrist"), atEnd, { min: 150, drift: -10 }, ["Left arm didn't straighten", "your left arm doesn't straighten at the top", "your left arm straightens less"], "Press until your arms are straight.", "Film from your feet, both arms in frame."),
+  ], { setup: "Film from your feet, at bench height, both arms in frame.", cantSee: "This view can't see how far the dumbbells travel toward your head." }),
 ];
 
 const byId = new Map(PATTERNS.map((p) => [p.id, p]));
@@ -225,14 +383,49 @@ export function classify(title: string): string | null {
   const s = title.toLowerCase();
   const has = (re: RegExp) => re.test(s);
   if (cantCheck(title)) return null;
+  if (has(/plank (push ?up|up.?down)/)) return "plankPushUp";
+  if (has(/scapular pull/)) return "scapPull";
   if (has(/plank|hold|\bhang\b|wall sit|hollow rock|^superman$/)) return null; // timed holds
-  if (has(/negative|scapular|isometric/)) return null;
+  if (has(/negative|isometric/)) return null;
   // One leg: a side view may be tracking the free leg. One arm in a front view: the rules check both arms.
   if (has(/single leg|one leg|pistol|step up|lateral (lunge|squat|leg raise)/)) return null;
   if (has(/single arm|one arm/) && has(/lateral raise|crossover|fly|push ?up/)) return null;
   if (has(/cross body|pinwheel|neck/)) return null; // forearm crosses toward the camera; neck isn't a curl
 
-  if (has(/calf press|calf extension/)) return null; // leg-press-style machine: a different movement
+  // Group B (Dec 22)
+  if (has(/leg press/)) return "legPress";
+  if (has(/calf press|calf extension/)) return "calfPress";
+  if (has(/face pull/)) return "facePull";
+  if (has(/upright row/)) return "uprightRow";
+  if (has(/cable crunch|crunch \(machine\)/)) return "crunchKneeling";
+  if (has(/reverse crunch/)) return "reverseCrunch";
+  if (has(/crunch|^toe touch$/)) return "crunch";
+  if (has(/jackknife sit up|^v up$/)) return "vUp";
+  if (has(/sit up/)) return "sitUp";
+  if (has(/jack knife/)) return "jackknife";
+  if (has(/reverse hyper/)) return "reverseHyper";
+  if (has(/back extension/)) return has(/machine/) ? "backExtensionMachine" : "backExtension";
+  if (has(/nordic|glute ham raise/)) return "hamstringLower";
+  if (has(/hip abduction/)) return has(/machine/) ? "hipAbduction" : null; // the cable version is one leg at a time
+  if (has(/hip adduction/)) return has(/machine/) ? "hipAdduction" : null;
+  if (has(/pullover/)) return has(/machine/) ? "pulloverMachine" : "pullover";
+  if (has(/toes to bar/)) return "toesToBar";
+  if (has(/side bend/)) return "sideBend";
+  if (has(/dip machine|seated triceps press/)) return "dipMachine"; // Hevy's "Seated Triceps Press" is a plate-loaded dip machine
+  if (has(/overhead curl/)) return "overheadCurl";
+  if (has(/drag curl/)) return "dragCurl";
+  if (has(/pike push ?up/)) return "pikePushUp";
+  if (has(/ab wheel/)) return "abWheel";
+  if (has(/standing y raise/)) return "yRaise";
+  if (has(/overhead plate raise/)) return "overheadRaise";
+  if (has(/plate press|svend press/)) return "frontPress";
+  if (has(/sissy squat/)) return "sissySquat";
+  if (has(/frog pump/)) return "frogPump";
+  if (has(/dragon ?fl(ag|y)/)) return "dragonFlag"; // Hevy's "Dragonfly" demo is the dragon flag
+  if (has(/front lever raise/)) return "frontLeverRaise";
+  if (has(/wide-elbow triceps press|tate press/)) return "tatePress"; // elbows flare sideways: filmed from the feet
+  if (has(/inverted row/) || (has(/low row/) && has(/suspension/))) return "invertedRow";
+
   if (has(/seated calf raise/)) return "calfRaiseSeated";
   if (has(/calf raise/)) return "calfRaise";
   if (has(/shrug/)) return "shrug";
