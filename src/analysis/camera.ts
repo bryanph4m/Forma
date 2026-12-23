@@ -17,6 +17,10 @@ export type CameraProblem = {
 
 const FEET: readonly Joint[] = ["ankle", "heel", "toe"];
 
+/** Most important first: the wrong view makes every measurement wrong; then what's hidden, then size, then other people. */
+const ORDER: CameraProblem["code"][] = ["no_person", "not_side", "not_front", "not_visible", "too_small", "several_people"];
+export const byImportance = (ps: readonly CameraProblem[]) => [...ps].sort((a, b) => ORDER.indexOf(a.code) - ORDER.indexOf(b.code));
+
 /** Longest side of the pose's outline (landmarks inside the image), in frame heights. */
 export function poseSize(xy: { x: number; y: number }[], aspect: number) {
   const pts = xy.filter((p) => p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);

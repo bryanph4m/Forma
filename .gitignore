@@ -13,3 +13,5 @@ mannequin/
 *.mov
 *.mp4
 .gstack/
+# Hevy screenshots for matching the look (personal data, Hevy property): never in the public repo
+design/hevy/

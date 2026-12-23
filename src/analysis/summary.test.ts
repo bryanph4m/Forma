@@ -172,3 +172,9 @@ test("IMG_8490, squat expert profile: feet cut off, so Forma couldn't check it",
   expect(s.fix).toMatch(/feet are cut off/);
   expect(s.faults).toEqual([]);
 });
+
+test("the one-line brief for lists leads with the fault", () => {
+  expect(summarize(set(".", ".", ".", ".", ".", D, D, D), squat).brief).toBe("From rep 6, you stop short of parallel.");
+  expect(summarize(set(".", D, ".", [...D, ...T]), squat).brief).toBe("You stop short of parallel on 2 reps, starting at rep 2.");
+  expect(summarize(set(".", "."), squat).brief).toBe("All 2 reps look good.");
+});

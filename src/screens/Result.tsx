@@ -12,6 +12,7 @@ import { loadClip, removeClip, type Clip } from "../clips";
 import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, installed, message, useSession } from "../session";
 import type { PoseRun } from "../pose";
+import { Header, Icon } from "../ui";
 import { FaultFrames, type Slide } from "./FaultFrames";
 import { Replay } from "./Replay";
 
@@ -30,9 +31,10 @@ export function Result({ id, view, rep }: { id: string; view?: string; rep?: str
   const judge = useMemo<Judge | null>(() => (ex ? { profile: ex.profile, reference: ex.reference } : null), [ex?.profile, ex?.reference]); // eslint-disable-line react-hooks/exhaustive-deps
   const again = useRecomputed(clip, judge);
 
-  if (a === undefined) return <p className="card muted">Loading…</p>;
-  if (a === null) return <p className="card">This check doesn't exist or belongs to another account.</p>;
-  if (!ex || !judge) return <p className="card muted">Loading…</p>;
+  const wait = (text: string) => <><Header title="Check" back="" /><main className="screen"><p className="muted">{text}</p></main></>;
+  if (a === undefined) return wait("Loading…");
+  if (a === null) return wait("This check doesn't exist or belongs to another account.");
+  if (!ex || !judge) return wait("Loading…");
   const sum = summarize(a.reps, judge, again?.camera.problems);
   const units = me?.units ?? "kg";
 
@@ -91,18 +93,14 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
   // Frames only when the recomputed reps line up with the stored ones (rules can change after a check is saved).
   const framesOk = again && again.reps.length === a.reps.length;
   const run = clip?.run ?? landmarks;
+  const [beta, setBeta] = useState(false);
 
   return (
-    <section className="result">
-      <div className="result-head">
-        <h2>{ex.title}</h2>
-        {!validated(ex) && (
-          <details className="beta">
-            <summary aria-label="Beta: what this means"><span className="pill">Beta</span></summary>
-            <p>{betaText(ex)}</p>
-          </details>
-        )}
-      </div>
+    <>
+    <Header title={ex.title} back={`lift/${a.lift}`}
+      end={!validated(ex) && <button className="link-btn" aria-expanded={beta} onClick={() => setBeta(!beta)}><span className="pill">Beta</span></button>} />
+    <main className="screen result">
+      {beta && <p className="muted small">{betaText(ex)}</p>}
 
       {framesOk && run
         ? <FaultFrames video={clip?.video ?? null} run={run} track={again.track} reps={again.reps} judge={judge} slides={slides} index={index} onIndex={setIndex} />
@@ -110,7 +108,7 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
         : <p className="muted small">{again && !framesOk ? "No frame: this check was saved by an earlier version of Forma's rules." : noVideoText()}</p>}
 
       <p className="headline">{fault?.sentence ?? sum.headline}</p>
-      {(fault ? fault.fix : sum.fix) && <p className="fix">{fault ? fault.fix : sum.fix}</p>}
+      {(fault ? fault.fix : sum.fix) && <p>{fault ? fault.fix : sum.fix}</p>}
 
       {(unchecked > 0 && sum.checked > 0) || (logged !== null && logged !== sum.total) ? (
         <ul className="notes">
@@ -134,7 +132,8 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
           </div>
         </dialog>
       )}
-    </section>
+    </main>
+    </>
   );
 }
 
@@ -155,39 +154,43 @@ export function MoreInfo({ a, ex, units, ai }: { a: Analysis; ex: ExerciseInfo; 
   const remove = useMutation(api.analyses.remove);
   return (
     <>
-      <section className="card">
-        <h2>{ex.title}</h2>
-        <p className="muted">{formatDate(a._creationTime)} · {a.clip} · filmed from the {a.side}</p>
-        <table className="table sets">
-          <thead><tr><th>Rep</th><th>Result</th><th aria-hidden /></tr></thead>
+      <Header title="More info" back={`result/${a._id}`} />
+      <main className="screen">
+        <p className="muted small">{ex.title} · {formatDate(a._creationTime)} · filmed from the {a.side}</p>
+        <table className="sets">
+          <thead><tr><th style={{ width: "4.25rem" }}>Rep</th><th>Result</th></tr></thead>
           <tbody>
             {a.reps.map((r, i) => (
-              <tr key={i} className={r.status} onClick={() => go(`result/${a._id}/rep/${i}`)}>
-                <td><a href={`#/result/${a._id}/rep/${i}`}>{i + 1}</a></td>
-                <td><span className="mark" aria-hidden>{r.status === "pass" ? "✓" : r.status === "fail" ? "✕" : "?"}</span> {repReason(ex, r)}</td>
-                <td className="chev" aria-hidden>›</td>
+              <tr key={i} className={r.status}>
+                <td colSpan={2}>
+                  <a href={`#/result/${a._id}/rep/${i}`}>
+                    <span className="n">{i + 1}</span>
+                    <span className="why"><span className="mark" aria-hidden>{r.status === "pass" ? "✓" : r.status === "fail" ? "✕" : "?"}</span>{repReason(ex, r)}</span>
+                    <span className="chev"><Icon.chevron /></span>
+                  </a>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
-      </section>
 
-      {ai && <AiSummary a={a} ex={ex} />}
+        {ai && <AiSummary a={a} ex={ex} />}
 
-      <HevyPanel a={a} ex={ex} units={units} />
+        <HevyPanel a={a} ex={ex} units={units} />
 
-      <section className="card">
-        <h2>What this camera angle can't see</h2>
-        <p>{ex.cantSee}</p>
-        <h3>Tempo</h3>
-        <p className="muted">Time spent lifting, per rep (a sign of tiredness, not a fault): {a.reps.map((r) => `${r.concentricS.toFixed(1)} s`).join(", ")}</p>
-      </section>
+        <section className="stack">
+          <h2 className="h2">What this camera angle can't see</h2>
+          <p>{ex.cantSee}</p>
+        </section>
+        <section className="stack">
+          <h2 className="h2">Tempo</h2>
+          <p className="muted">Time spent lifting, per rep (a sign of tiredness, not a fault): {a.reps.map((r) => `${r.concentricS.toFixed(1)} s`).join(", ")}</p>
+        </section>
 
-      <p className="row">
-        <button className="secondary" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); await removeClip(a._id); go(`lift/${a.lift}`); }}>
+        <button className="danger" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); await removeClip(a._id); go(`lift/${a.lift}`); }}>
           Delete this check
         </button>
-      </p>
+      </main>
     </>
   );
 }
@@ -196,7 +199,7 @@ export function MoreInfo({ a, ex, units, ai }: { a: Analysis; ex: ExerciseInfo; 
 
 export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInfo; clip: Clip | null | undefined; index: number }) {
   const rep = a.reps[index];
-  if (!rep) return <p className="card">This rep doesn't exist. <a href={`#/result/${a._id}/more`}>Back to the reps</a></p>;
+  if (!rep) return <><Header title="Rep" back={`result/${a._id}/more`} /><main className="screen"><p>This rep doesn't exist.</p></main></>;
   const generic = { reference: ex.reference, values: rep.values };
   const limitOf = (id: string) => {
     const m = metricDef(ex.profile, id);
@@ -207,8 +210,8 @@ export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInf
   const label = (id: string) => metricDef(ex.profile, id)?.label ?? (id.startsWith("dev:") ? `${ex.reference?.angles.find((x) => `dev:${x.id}` === id)?.label ?? id.slice(4)} vs your reference` : id);
   return (
     <>
-      <section className="card">
-        <h2>Rep {index + 1} of {a.reps.length}</h2>
+      <Header title={`Rep ${index + 1} of ${a.reps.length}`} back={`result/${a._id}/more`} />
+      <main className="screen">
         {clip ? <Replay lift={a.lift} profile={ex.profile} reference={ex.reference} clip={clip} stored={a.reps} sel={index} />
           : clip === null && <p className="muted">{noVideoText()}</p>}
         <p>
@@ -216,7 +219,7 @@ export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInf
           Tracking confidence {Math.round(rep.confidence * 100)}%{rep.confidence < MIN_CONFIDENCE ? `; Forma needs ${Math.round(MIN_CONFIDENCE * 100)}% to judge a rep` : ""}.
         </p>
         {rep.findings.length > 0 && (
-          <ul className="findings">
+          <ul className="stack" style={{ paddingLeft: "1.2rem", margin: 0 }}>
             {rep.findings.map((f) => {
               const cue = cueOf(ex.profile, f.metric);
               const base = f.baselineRep !== null ? a.reps[f.baselineRep] : null;
@@ -241,7 +244,7 @@ export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInf
             ))}
           </tbody>
         </table>
-      </section>
+      </main>
     </>
   );
 }
@@ -279,17 +282,17 @@ function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
-    <section className="card">
-      <h2>Coach's summary</h2>
+    <section className="stack">
+      <h2 className="h2">Coach's summary</h2>
       {a.ai ? (
         <>
           <p>{a.ai.summary}</p>
-          <p className="muted">Written by Claude (Anthropic's AI) from these results. It can be wrong; the measurements are what count.</p>
+          <p className="muted small">Written by Claude (Anthropic's AI) from these results. It can be wrong; the measurements are what count.</p>
         </>
       ) : (
         <>
-          <p className="muted">Claude can turn these results into a short summary and a cue for your pinned note. Forma sends the results and the linked set, never the video.</p>
-          <button disabled={busy} onClick={async () => {
+          <p className="muted small">Claude can sum up this set and write your pinned note. Forma sends the results, never the video.</p>
+          <button className="secondary block" disabled={busy} onClick={async () => {
             setBusy(true);
             setError(undefined);
             try { await summarizeAi({ sessionToken: token!, analysisId: a._id, facts: factsOf(a, ex) }); }
@@ -313,8 +316,8 @@ function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Uni
   const main = summarize(a.reps, { profile: ex.profile, reference: ex.reference }).faults[0];
 
   return (
-    <section className="card">
-      <h2>Hevy</h2>
+    <section className="stack">
+      <h2 className="h2">Hevy</h2>
       {l && !picking ? (
         <>
           <p>
@@ -324,8 +327,8 @@ function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Uni
           </p>
           {l.reps !== null && (l.reps === a.reps.length
             ? <p>✓ Forma counted {a.reps.length} reps, the same as Hevy.</p>
-            : <p className="warn">⚠ Tracking problem: Forma counted {a.reps.length} reps but Hevy has {l.reps}. Treat these results with caution.</p>)}
-          <div className="row">
+            : <p className="warn">⚠ Forma counted {a.reps.length} reps but Hevy has {l.reps}, so tracking may have gone wrong.</p>)}
+          <div className="actions">
             <button className="secondary" onClick={() => setPicking(true)}>Change set</button>
             <button className="secondary" onClick={() => unlink({ sessionToken: token!, id: a._id })}>Not logged yet</button>
           </div>
@@ -379,19 +382,19 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
   if (!list)
     return (
       <>
-        <p>Not linked to a logged set yet. Linking adds the weight, reps and RPE, checks the rep count and feeds the trend.</p>
-        <button disabled={busy} onClick={more}>{busy ? "Loading workouts…" : "Link to a logged set"}</button>
+        <p className="muted">Link the set you logged, to check the rep count and see your trend.</p>
+        <button className="block" disabled={busy} onClick={more}>{busy ? "Loading workouts…" : "Link to a logged set"}</button>
         {error && <p className="error">{error}</p>}
       </>
     );
   return (
-    <div className="picker">
+    <div className="stack">
       <p>Pick the set this video shows:</p>
       {list.length === 0 && !busy && <p className="muted">No sets of this exercise found yet.</p>}
       {list.map((w) => (
-        <div key={w.id} className="workout">
-          <b>{w.title}</b> <span className="muted">{formatDate(w.start)}</span>
-          <div className="row">
+        <div key={w.id} className="stack">
+          <span><b>{w.title}</b> <span className="muted">{formatDate(w.start)}</span></span>
+          <div className="inline">
             {w.exercises.flatMap((e) =>
               e.sets.map((s) => (
                 <button key={`${e.index}-${s.index}`} className="secondary" disabled={busy} onClick={() => pick(w.id, e.index, s.index)}>
@@ -403,7 +406,7 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
           </div>
         </div>
       ))}
-      <div className="row">
+      <div className="actions">
         {next !== null && <button className="secondary" disabled={busy} onClick={more}>{busy ? "Loading…" : "Older workouts"}</button>}
         <button className="secondary" onClick={onDone}>Not logged yet</button>
       </div>
@@ -447,19 +450,19 @@ function PinCard({ a, ex, units, fault, main }: { a: Analysis; ex: ExerciseInfo;
     <div className="approval">
       <h3>Pin this cue in Hevy</h3>
       <blockquote>{text}</blockquote>
-      <p className="muted">
+      <p className="muted small">
         {byClaude ? "Cue written by Claude. " : ""}Where: pinned to {ex.title} in Hevy, shown every time you log it.
         {active && !pinned ? " Replaces the text of Forma's current note there." : ""} You can undo this from Forma.
       </p>
       {writes === undefined ? null : pinned ? (
-        <div className="row">
+        <div className="stack">
           <span>✓ Pinned in Hevy.</span>
           <button className="secondary" disabled={busy} onClick={act(() => undo({ sessionToken: token!, writeId: active!._id }))}>
             {busy ? "Undoing…" : active!.createdNote ? "Undo (remove the note)" : "Undo (put back the previous text)"}
           </button>
         </div>
       ) : (
-        <button disabled={busy} onClick={act(() => pin({ sessionToken: token!, lift: a.lift, content: text }))}>
+        <button className="block" disabled={busy} onClick={act(() => pin({ sessionToken: token!, lift: a.lift, content: text }))}>
           {busy ? "Adding…" : "Add to Hevy"}
         </button>
       )}
@@ -485,12 +488,12 @@ function RoutineCard({ a, ex, fault }: { a: Analysis; ex: ExerciseInfo; fault: F
         <div>{cue.accessory}: {ROUTINE.sets} sets × {ROUTINE.repStart}–{ROUTINE.repEnd} reps, weight left blank, {ROUTINE.restSeconds / 60} min rest</div>
         <div>Note: {cue.cue}</div>
       </blockquote>
-      <p className="muted">
+      <p className="muted small">
         Where: a new routine in My Routines in Hevy. It can't be undone from Forma, because Hevy's API has no delete for
         routines: delete it in Hevy if you don't want it. Free Hevy accounts can hold 4 routines.
       </p>
       {done ? <p>✓ Added to Hevy as a routine.</p> : (
-        <button disabled={busy} onClick={async () => {
+        <button className="block" disabled={busy} onClick={async () => {
           setBusy(true);
           setError(undefined);
           try { await create({ sessionToken: token!, lift: a.lift, title, notes: cue.cue, accessory: cue.accessory! }); setDone(true); }

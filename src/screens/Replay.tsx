@@ -164,7 +164,7 @@ export function Replay({ lift, profile, reference, clip, stored, sel }: Props) {
           onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} />
         <canvas ref={canvas} />
       </div>
-      <div className="row controls">
+      <div className="controls">
         <button onClick={toggle} aria-label={playing ? "Pause" : "Play"}>{playing ? "❚❚" : "▶"}</button>
         <button className="secondary" onClick={() => step(-1)} aria-label="Previous frame">◀ frame</button>
         <button className="secondary" onClick={() => step(1)} aria-label="Next frame">frame ▶</button>
@@ -172,7 +172,7 @@ export function Replay({ lift, profile, reference, clip, stored, sel }: Props) {
           <button key={s} className={s === speed ? "" : "secondary"} aria-pressed={s === speed} onClick={() => setSpeed(s)}>{s}×</button>
         ))}
       </div>
-      <div className="row controls">
+      <div className="controls">
         <label><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> Loop this rep</label>
         <label><input type="checkbox" checked={ghost} disabled={sel === 0} onChange={(e) => setGhost(e.target.checked)} /> Rep 1 ghost</label>
         <button className="secondary" onClick={() => exportClip(clip).catch((e) => {

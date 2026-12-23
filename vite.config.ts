@@ -13,11 +13,11 @@ export default defineConfig({
       manifest: {
         name: "Forma",
         short_name: "Forma",
-        description: "Form checks for barbell squat, bench and deadlift. An independent companion for Hevy users.",
+        description: "Form checks for the sets you log in Hevy. An independent companion for Hevy users.",
         display: "standalone",
         start_url: "/",
-        background_color: "#0f1115",
-        theme_color: "#0f1115",
+        background_color: "#000000",
+        theme_color: "#000000",
         icons: [
           { src: "icon-192.png", sizes: "192x192", type: "image/png" },
           { src: "icon-512.png", sizes: "512x512", type: "image/png" },
@@ -25,7 +25,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
         // Pose model and wasm are too big to precache; cache them on first use.
         runtimeCaching: [
           {

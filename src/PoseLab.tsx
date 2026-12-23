@@ -1,3 +1,4 @@
+import { Header } from "./ui";
 import { DrawingUtils, PoseLandmarker } from "@mediapipe/tasks-vision";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { analyze as runAnalysis } from "./analysis/analyze";
@@ -100,12 +101,13 @@ export function PoseLab() {
   const result = useMemo(() => (run ? analyze(run, lift) : undefined), [run, lift]);
 
   return (
-    <section className="card">
-      <h2>Pose check</h2>
+    <>
+    <Header title="Pose lab" back="" />
+    <main className="screen">
       <p className="muted">Pick a side-view clip of 60 s or less. Processing stays on this phone.</p>
       <input type="file" accept="video/*" disabled={busy} onChange={(e) => setFile(e.target.files?.[0])} />
 
-      <div className="row">
+      <div className="controls">
         <label>Model <select value={model} disabled={busy} onChange={(e) => setModel(e.target.value as Model)}>
           <option value="lite">lite</option><option value="full">full</option>
         </select></label>
@@ -128,7 +130,7 @@ export function PoseLab() {
       )}
 
       {url && (
-        <div className="row">
+        <div className="controls">
           <button disabled={busy} onClick={() => go(async () => { setDiff(undefined); setRun(await process(delegate)); })}>
             Run pose
           </button>
@@ -153,7 +155,7 @@ export function PoseLab() {
       )}
 
       {run && cov && (
-        <dl className="stats">
+        <dl className="stack">
           <dt>Time</dt>
           <dd>
             {(run.ms / 1000).toFixed(1)} s for a {clipS.toFixed(1)} s clip ({(run.ms / 1000 / clipS).toFixed(2)}× clip length;
@@ -210,7 +212,8 @@ export function PoseLab() {
         <button className="secondary" onClick={() => download(run)}>Save landmarks (JSON fixture)</button>
       )}
       {error && <p className="error">{error}</p>}
-    </section>
+    </main>
+    </>
   );
 }
 

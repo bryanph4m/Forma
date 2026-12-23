@@ -3,85 +3,138 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { formatWeight, isLift } from "../../convex/shared";
 import { VALIDATED } from "../analysis/analyze";
-import { faultText } from "../analysis/cues";
-import { judgeLine, useExercise } from "../exercise";
+import { summarize } from "../analysis/summary";
+import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
+import { CameraDiagram, Header, Item, More, Thumb } from "../ui";
 
-/** Any exercise: an expert profile (squat, bench, deadlift) or a generic one judged against its reference. */
+type Tab = "summary" | "history" | "how";
+
+/** Any exercise: thumbnail, name, Check form, then Summary / History / How to, as in Hevy. */
 export function LiftPage({ lift }: { lift: string }) {
   const { token } = useSession();
   const ex = useExercise(lift);
   const checks = useQuery(api.analyses.list, token ? { sessionToken: token, lift } : "skip");
-  const remove = useMutation(api.exercises.remove);
-  const clearOwn = useMutation(api.exercises.clearReference);
-  const [confirming, setConfirming] = useState(false);
+  const [tab, setTab] = useState<Tab>("summary");
 
-  if (ex === undefined) return <p className="card muted">Loading…</p>;
-  if (ex === null) return <p className="card">This exercise isn't in your list. <a href="#/add">Add an exercise</a></p>;
+  if (ex === undefined) return <><Header title="" back="" /><main className="screen"><p className="muted">Loading…</p></main></>;
+  if (ex === null) return <><Header title="Exercise" back="" /><main className="screen"><p>This exercise isn't in your list. <a href="#/add">Add an exercise</a></p></main></>;
   const ready = !!ex.profile || !!ex.reference;
+  const validated = ex.source === "expert" && isLift(lift) && VALIDATED[lift];
+  const judge = { profile: ex.profile, reference: ex.reference };
 
   return (
     <>
-      <section className="card">
-        <h2>{ex.title}</h2>
-        <p className="muted">{ex.setup}</p>
-        {isLift(lift) && !VALIDATED[lift] && (
-          <p className="warn">These rules are drafts from Forma's plan and haven't been checked against real clips yet. Treat results as experimental.</p>
-        )}
-        {ex.source !== "expert" && <p className={ex.source === "pattern" || ex.source === "ai" ? "warn" : undefined}>{judgeLine(ex)}</p>}
-        {ex.source === "ai" && ex.profile && (
-          <ul className="muted">{ex.profile.metrics.map((m) => {
-            const u = (n: number) => `${n}${m.unit === "°" ? "°" : ` ${m.unit}`}`;
-            const parts = [m.rule.min !== undefined && `at least ${u(m.rule.min)}`, m.rule.max !== undefined && `at most ${u(m.rule.max)}`, m.rule.drift && `no more than ${u(Math.abs(m.rule.drift))} off rep 1`];
-            return <li key={m.id}>{m.label}: {parts.filter(Boolean).join(", ")}</li>;
-          })}</ul>
-        )}
-        <div className="row">
-          {ready && <button onClick={() => go(`check/${lift}`)}>Check form</button>}
-          {ex.source !== "expert" && (
-            <button className={ready ? "secondary" : ""} onClick={() => go(`reference/${lift}`)}>
-              {ex.hasOwn ? "Re-record my reference" : ex.custom || !ready ? "Record reference" : "Use my own reference"}
-            </button>
-          )}
-          {ex.hasOwn && !ex.custom && (
-            <button className="secondary" onClick={() => clearOwn({ sessionToken: token!, key: lift })}>Go back to Forma's reference</button>
-          )}
+      <Header title={ex.title} back="" />
+      <main className="screen">
+        <div className="ex-head">
+          <Thumb url={ex.thumbnailUrl} title={ex.title} large />
+          <div className="stack" style={{ gap: 4 }}>
+            <h1>{ex.title}</h1>
+            {ready && !validated && <span><span className="pill">Beta</span></span>}
+          </div>
         </div>
-        {(ex.source === null || (ex.source === "ai" && !ex.aiApproved)) && <DraftRules lift={lift} redraft={ex.source === "ai"} custom={ex.custom} />}
+        {ready
+          ? <button className="block" onClick={() => go(`check/${lift}`)}>Check form</button>
+          : <div className="stack">
+              <button className="block" onClick={() => go(`reference/${lift}`)}>Record a reference</button>
+              <p className="muted small">{ex.custom ? "Film 2 to 5 reps of your best form first. Later sets are judged against it." : "Forma has no rules for this one yet. Record your own reference to check it."}</p>
+            </div>}
+
+        <div className="tabs" role="tablist">
+          {(["summary", "history", "how"] as const).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t === "summary" ? "Summary" : t === "history" ? "History" : "How to"}</button>
+          ))}
+        </div>
+
+        {tab === "summary" && (
+          <div className="stack" style={{ gap: 16 }}>
+            {checks === undefined ? <p className="muted">Loading…</p> : checks[0] ? (
+              <a href={`#/result/${checks[0]._id}`} style={{ color: "inherit", textDecoration: "none" }} className="stack">
+                <span className="muted small">Latest check · {formatDate(checks[0]._creationTime)}</span>
+                <span className="headline">{summarize(checks[0].reps, judge).headline}</span>
+              </a>
+            ) : <p className="muted">No checks yet. Film a set and tap Check form.</p>}
+            <Trend lift={lift} />
+          </div>
+        )}
+
+        {tab === "history" && (checks === undefined ? <p className="muted">Loading…</p> : checks.length === 0 ? <p className="empty">No checks yet.</p> : (
+          <ul className="list">
+            {checks.map((c) => (
+              <li key={c._id}>
+                <Item href={`#/result/${c._id}`} title={formatDate(c._creationTime)}
+                  sub={`${summarize(c.reps, judge).brief}${c.linked ? "" : " · not linked"}`} />
+              </li>
+            ))}
+          </ul>
+        ))}
+
+        {tab === "how" && <HowTo ex={ex} ready={ready} />}
+      </main>
+    </>
+  );
+}
+
+function HowTo({ ex, ready }: { ex: ExerciseInfo; ready: boolean }) {
+  const { token } = useSession();
+  const remove = useMutation(api.exercises.remove);
+  const clearOwn = useMutation(api.exercises.clearReference);
+  const [confirming, setConfirming] = useState(false);
+  const view = ex.profile?.view ?? ex.reference?.view ?? null;
+  const metrics = ex.profile?.metrics.filter((m) => !m.rule.experimental) ?? [];
+
+  return (
+    <div className="stack" style={{ gap: 20 }}>
+      <section className="stack">
+        <h2 className="h2">Camera</h2>
+        {view && <CameraDiagram view={view} />}
+        <p>{ex.setup}</p>
       </section>
 
-      <Trend lift={lift} />
-
-      <section className="card">
-        <h2>Past checks</h2>
-        {checks === undefined ? <p className="muted">Loading…</p> : checks.length === 0 ? <p className="muted">None yet.</p> : (
-          <ul className="list">
-            {checks.map((c) => {
-              const f = c.breakdownRep !== null ? c.reps[c.breakdownRep].findings[0] : null;
-              return (
-                <li key={c._id}>
-                  <a href={`#/result/${c._id}`}>
-                    <b>{formatDate(c._creationTime)}</b> · {c.reps.length} reps ·{" "}
-                    {f ? `breakdown at rep ${c.breakdownRep! + 1}: ${faultText(ex.profile, f, { reference: ex.reference, values: c.reps[c.breakdownRep!].values })}` : c.reps.some((r) => r.status === "pass") ? "no breakdown" : "couldn't assess"}
-                    {c.linked ? "" : " · not linked"}
-                  </a>
-                </li>
-              );
-            })}
-          </ul>
+      <section className="stack">
+        <h2 className="h2">What Forma checks</h2>
+        <p>{judgeLine(ex)}</p>
+        {metrics.length > 0 && <ul className="more-text">{metrics.map((m) => <li key={m.id}>{m.label}</li>)}</ul>}
+        {ex.source === "ai" && ex.profile && (
+          <More label="The drafted limits">
+            <ul>{ex.profile.metrics.map((m) => {
+              const u = (n: number) => `${n}${m.unit === "°" ? "°" : ` ${m.unit}`}`;
+              const parts = [m.rule.min !== undefined && `at least ${u(m.rule.min)}`, m.rule.max !== undefined && `at most ${u(m.rule.max)}`, m.rule.drift && `no more than ${u(Math.abs(m.rule.drift))} off rep 1`];
+              return <li key={m.id}>{m.label}: {parts.filter(Boolean).join(", ")}</li>;
+            })}</ul>
+          </More>
         )}
       </section>
 
-      {!ex.profile && (
-        <p className="row">
-          <button className="secondary" onClick={async () => {
-            if (!confirming) return setConfirming(true);
-            await remove({ sessionToken: token!, key: lift });
-            go("");
-          }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
-        </p>
+      <section className="stack">
+        <h2 className="h2">What it can't see</h2>
+        <p>{ex.cantSee}</p>
+      </section>
+
+      {ex.source !== "expert" && (
+        <section className="stack">
+          <h2 className="h2">Your reference</h2>
+          <p className="muted">{ex.hasOwn ? "Your sets are judged against your own reference clip." : ex.custom ? "Custom exercises are judged against a clip of your best form." : "Optional: record your own best form to be judged against it instead."}</p>
+          <button className="secondary block" onClick={() => go(`reference/${ex.key}`)}>
+            {ex.hasOwn ? "Re-record my reference" : ex.custom || !ready ? "Record a reference" : "Use my own reference"}
+          </button>
+          {ex.hasOwn && !ex.custom && (
+            <button className="secondary block" onClick={() => clearOwn({ sessionToken: token!, key: ex.key })}>Go back to Forma's rules</button>
+          )}
+        </section>
       )}
-    </>
+
+      {(ex.source === null || (ex.source === "ai" && !ex.aiApproved)) && <DraftRules lift={ex.key} redraft={ex.source === "ai"} custom={ex.custom} />}
+
+      {!isLift(ex.key) && (
+        <button className="danger block" onClick={async () => {
+          if (!confirming) return setConfirming(true);
+          await remove({ sessionToken: token!, key: ex.key });
+          go("");
+        }}>{confirming ? "Tap again to remove it and its checks" : "Remove this exercise"}</button>
+      )}
+    </div>
   );
 }
 
@@ -102,22 +155,21 @@ function DraftRules({ lift, redraft, custom }: { lift: string; redraft: boolean;
     try { await fn(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   };
   return (
-    <>
-      <div className="row">
-        <button className="secondary" disabled={busy} onClick={run(async () => {
-          const r = await draft({ sessionToken: token!, key: lift });
-          if (!r.supported) setNote(`Claude couldn't draft rules for this one: ${r.reason}`);
-        })}>{busy ? "Drafting…" : redraft ? "Redraft rules with Claude" : "Draft rules with Claude"}</button>
-        {redraft && admin && !custom && (
-          <button className="secondary" disabled={busy} onClick={run(async () => { await approve({ sessionToken: token!, key: lift }); setNote("Approved: these are now Forma's rules for everyone."); })}>
-            Approve as Forma's rules
-          </button>
-        )}
-      </div>
-      {!redraft && <p className="muted">Claude (Anthropic's AI) gets only the exercise's name. Its rules are a starting point, not checked against real clips.</p>}
+    <section className="stack">
+      <h2 className="h2">Rules from Claude</h2>
+      <button className="secondary block" disabled={busy} onClick={run(async () => {
+        const r = await draft({ sessionToken: token!, key: lift });
+        if (!r.supported) setNote(`Claude couldn't draft rules for this one: ${r.reason}`);
+      })}>{busy ? "Drafting…" : redraft ? "Redraft rules with Claude" : "Draft rules with Claude"}</button>
+      {redraft && admin && !custom && (
+        <button className="secondary block" disabled={busy} onClick={run(async () => { await approve({ sessionToken: token!, key: lift }); setNote("Approved: these are now Forma's rules for everyone."); })}>
+          Approve as Forma's rules
+        </button>
+      )}
+      {!redraft && <p className="muted small">Claude (Anthropic's AI) gets only the exercise's name. Its rules are a starting point, not checked against real clips.</p>}
       {note && <p>{note}</p>}
       {error && <p className="error">{error}</p>}
-    </>
+    </section>
   );
 }
 
@@ -151,33 +203,33 @@ function Trend({ lift }: { lift: string }) {
 
   const usable = (points ?? []).filter((p) => p.share !== null && p.assessed > 0);
   const units = me?.units ?? "kg";
+  const need = MIN_POINTS - usable.length;
   return (
-    <section className="card">
-      <h2>When form breaks down</h2>
-      <p className="muted">
-        First breakdown rep against load as a share of your estimated 1RM (Epley, best work set in the 12 weeks before).
-        Only your own sets. {usable.length} linked {usable.length === 1 ? "check" : "checks"}.
-      </p>
+    <section className="stack">
+      <h2 className="h2">When your form breaks down</h2>
       {error && <p className="error">{error}</p>}
-      {points && usable.length < MIN_POINTS && (
-        <p>Link {MIN_POINTS - usable.length} more {MIN_POINTS - usable.length === 1 ? "check" : "checks"} to a logged Hevy set to see a pattern.</p>
-      )}
-      {usable.length >= MIN_POINTS && <Scatter points={usable} picked={picked} onPick={setPicked} />}
-      {usable.length >= MIN_POINTS && me?.ai && <Explain lift={lift} n={usable.length} />}
-      {usable.length > 0 && (
-        <table className="table">
-          <thead><tr><th>Date</th><th>Set</th><th>% e1RM</th><th>Breakdown</th></tr></thead>
-          <tbody>
-            {usable.map((p) => (
-              <tr key={p.analysisId} className={p.analysisId === picked ? "picked" : ""} onClick={() => go(`result/${p.analysisId}`)}>
-                <td>{formatDate(p.date)}</td>
-                <td>{p.weightKg !== null ? formatWeight(p.weightKg, units) : "?"} × {p.loggedReps ?? "?"}{p.rpe !== null ? ` @ ${p.rpe}` : ""}</td>
-                <td>{Math.round(p.share! * 100)}%</td>
-                <td>{p.breakdownRep !== null ? `rep ${p.breakdownRep + 1}` : "none"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {points && need > 0 && <p className="muted">Link {need} more {need === 1 ? "check" : "checks"} to a logged Hevy set to see this.</p>}
+      {usable.length >= MIN_POINTS && (
+        <>
+          <p className="muted small">First rep that broke down, against the weight as a share of your estimated 1RM. Your own {usable.length} linked checks only.</p>
+          <Scatter points={usable} picked={picked} onPick={setPicked} />
+          {me?.ai && <Explain lift={lift} n={usable.length} />}
+          <More label="Show the numbers">
+            <table className="table">
+              <thead><tr><th>Date</th><th>Set</th><th>% e1RM</th><th>Broke down</th></tr></thead>
+              <tbody>
+                {usable.map((p) => (
+                  <tr key={p.analysisId} onClick={() => go(`result/${p.analysisId}`)}>
+                    <td>{formatDate(p.date)}</td>
+                    <td>{p.weightKg !== null ? formatWeight(p.weightKg, units) : "?"} × {p.loggedReps ?? "?"}{p.rpe !== null ? ` @ ${p.rpe}` : ""}</td>
+                    <td>{Math.round(p.share! * 100)}%</td>
+                    <td>{p.breakdownRep !== null ? `rep ${p.breakdownRep + 1}` : "no"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </More>
+        </>
       )}
     </section>
   );
@@ -189,10 +241,10 @@ function Explain({ lift, n }: { lift: string; n: number }) {
   const [text, setText] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  if (text) return <><p>{text}</p><p className="muted">Written by Claude (Anthropic's AI) from your {n} linked checks. It can be wrong; the chart and table are what count.</p></>;
+  if (text) return <div className="stack"><p>{text}</p><p className="muted small">Written by Claude (Anthropic's AI) from your {n} linked checks. It can be wrong; the chart is what counts.</p></div>;
   return (
     <>
-      <button className="secondary" disabled={busy} onClick={async () => {
+      <button className="secondary block" disabled={busy} onClick={async () => {
         setBusy(true);
         setError(undefined);
         try { setText(await explain({ sessionToken: token!, lift })); } catch (e) { setError(message(e)); } finally { setBusy(false); }
@@ -203,7 +255,6 @@ function Explain({ lift, n }: { lift: string; n: number }) {
 }
 
 const W = 340, H = 200, PAD = { l: 44, r: 12, t: 12, b: 30 };
-const DOT = "#338ced"; // dataviz reference slot 1 (dark), validated on the card surface #181b22
 
 function Scatter({ points, picked, onPick }: { points: Point[]; picked?: string; onPick: (id: string) => void }) {
   const shares = points.map((p) => p.share!);
@@ -217,7 +268,7 @@ function Scatter({ points, picked, onPick }: { points: Point[]; picked?: string;
 
   return (
     <figure className="chart">
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Breakdown rep against share of estimated 1RM. Same data in the table below.">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Breakdown rep against share of estimated 1RM. Same data under Show the numbers.">
         {[1, Math.ceil(maxRep / 2), maxRep, none].map((r) => (
           <g key={r}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(r)} y2={y(r)} className="grid" />
@@ -232,12 +283,12 @@ function Scatter({ points, picked, onPick }: { points: Point[]; picked?: string;
           return (
             <g key={p.analysisId} onClick={() => onPick(p.analysisId)} style={{ cursor: "pointer" }}>
               <circle cx={cx} cy={cy} r={14} fill="transparent" />
-              <circle cx={cx} cy={cy} r={p.analysisId === picked ? 7 : 5} fill={DOT} stroke="#181b22" strokeWidth={2} />
+              <circle cx={cx} cy={cy} r={p.analysisId === picked ? 7 : 5} className="dot" />
             </g>
           );
         })}
       </svg>
-      <figcaption className="muted">
+      <figcaption className="muted small">
         {sel
           ? `${formatDate(sel.date)}: ${Math.round(sel.share! * 100)}% of e1RM, ${sel.breakdownRep !== null ? `broke down at rep ${sel.breakdownRep + 1}` : "no breakdown"}${sel.rpe !== null ? `, RPE ${sel.rpe}` : ""}`
           : "Tap a dot for its set."}

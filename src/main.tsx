@@ -17,12 +17,17 @@ registerSW({
   },
 });
 
-const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string);
+const start = (convex: ConvexReactClient) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <ConvexProvider client={convex}>
+        <App />
+      </ConvexProvider>
+    </StrictMode>,
+  );
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <ConvexProvider client={convex}>
-      <App />
-    </ConvexProvider>
-  </StrictMode>,
-);
+// Dev only: ?theme=light|dark overrides the phone's setting; ?mock shows every screen with made-up data.
+const params = new URLSearchParams(location.search);
+if (import.meta.env.DEV && params.get("theme")) document.documentElement.dataset.theme = params.get("theme")!;
+if (import.meta.env.DEV && params.has("mock")) import("./dev/mock").then((m) => start(m.client));
+else start(new ConvexReactClient(import.meta.env.VITE_CONVEX_URL as string));

@@ -10,6 +10,7 @@ import { summarize, type StoredRep } from "../analysis/summary";
 import { buildTrack } from "../analysis/track";
 import type { ExerciseInfo } from "../exercise";
 import type { PoseRun } from "../pose";
+import { Header } from "../ui";
 import { MoreInfo, noteText, ResultView } from "./Result";
 
 // Dev only (#/gallery): the result screen in every state, with made-up results on the real IMG_8490 landmarks.
@@ -78,11 +79,13 @@ export default function Gallery({ n, view }: { n?: string; view?: string }) {
   const s = STATES[i];
   if (!s)
     return (
-      <section className="card">
-        <h2>Result screen gallery</h2>
-        <p className="muted">Made-up results on the real IMG_8490 landmarks. Dev builds only.</p>
-        <ol>{STATES.map((x, k) => <li key={k}><a href={`#/gallery/${k}`}>{x.name}</a></li>)}</ol>
-      </section>
+      <>
+        <Header title="Result gallery" />
+        <main className="screen">
+          <p className="muted">Made-up results on the real IMG_8490 landmarks. Dev builds only.</p>
+          <ol className="stack">{STATES.map((x, k) => <li key={k}><a href={`#/gallery/${k}`}>{x.name}</a></li>)}</ol>
+        </main>
+      </>
     );
   const judge: Judge = { profile: s.ex.profile, reference: s.ex.reference };
   const a = fake(s, judge);

@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { LIFT_TITLES, type Lift } from "../../convex/shared";
 import { go, message, useSession } from "../session";
+import { Header, Icon, Item, Thumb } from "../ui";
 
 type Option = { templateId: string; title: string; thumbnailUrl: string | null; custom?: boolean };
 
-/** Pick any Hevy exercise (built-in or the user's custom ones) for generic checks. */
+/** Pick any Hevy exercise (built-in or the user's custom ones). */
 export function AddExercise() {
   const { token } = useSession();
   const [q, setQ] = useState("");
@@ -34,7 +35,7 @@ export function AddExercise() {
     if (lift) return go(`lift/${lift}`);
     try {
       const key = await add({ sessionToken: token!, templateId: o.templateId, title: o.title, thumbnailUrl: o.thumbnailUrl, custom: !!o.custom });
-      // Custom exercises need the user's reference; Hevy's own come with Forma's.
+      // Custom exercises need the user's reference; Hevy's own come with Forma's rules.
       go(o.custom ? `reference/${key}` : `lift/${key}`);
     } catch (e) {
       setError(message(e));
@@ -42,26 +43,25 @@ export function AddExercise() {
   }
 
   return (
-    <section className="card">
-      <h2>Add an exercise</h2>
-      <p className="muted">
-        Hevy's exercises come with Forma's reference. For your custom exercises, you record a short clip of your own best form.
-      </p>
-      <input className="search" type="search" placeholder="Search exercises, e.g. lateral raise" value={q} autoFocus
-        onChange={(e) => setQ(e.target.value)} />
-      {custom === undefined && <p className="muted">Loading your custom exercises…</p>}
-      {words.length > 0 && options.length === 0 && <p className="muted">No exercises match.</p>}
-      <ul className="list picker-list">
-        {options.map((o) => (
-          <li key={o.templateId}>
-            <button className="secondary lift-card" onClick={() => pick(o)}>
-              {o.thumbnailUrl ? <img src={o.thumbnailUrl} alt="" width={44} height={44} /> : <span className="thumb small" />}
-              <span>{o.title}{o.custom && <span className="muted"> · custom</span>}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {error && <p className="error">{error}</p>}
-    </section>
+    <>
+      <Header title="Add exercise" back="" />
+      <main className="screen">
+        <label className="search">
+          <Icon.search />
+          <input type="search" placeholder="Search Hevy's exercises and yours" aria-label="Search exercises" value={q} autoFocus onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <p className="muted small">Your custom exercises need a short clip of your best form first.</p>
+        {error && <p className="error">{error}</p>}
+        {custom === undefined && <p className="muted small">Loading your custom exercises…</p>}
+        {words.length > 0 && options.length === 0 && <p className="empty">No exercises match.</p>}
+        <ul className="list">
+          {options.map((o) => (
+            <li key={o.templateId}>
+              <Item onClick={() => pick(o)} thumb={<Thumb url={o.thumbnailUrl} title={o.title} />} title={o.title} sub={o.custom ? "Your custom exercise" : undefined} />
+            </li>
+          ))}
+        </ul>
+      </main>
+    </>
   );
 }

@@ -1,5 +1,5 @@
 import { MIN_CONFIDENCE, type Finding, type RepStatus } from "./breakdown";
-import type { CameraProblem } from "./camera";
+import { byImportance, type CameraProblem } from "./camera";
 import { driftText, metricDef } from "./cues";
 import { phaseWords, type Reference } from "./generic";
 import type { Judge } from "./analyze";
@@ -26,6 +26,8 @@ export type Fault = {
 
 export type Summary = {
   headline: string;
+  /** The headline without the "also" sentence: one line for lists. */
+  brief: string;
   fix: string | null;
   /** Most reps first (ties: first in the set), at most 3. faults[0] is the main fault. */
   faults: Fault[];
@@ -128,11 +130,8 @@ function alsoSentence(w: Words, reps: number[], shape: Shape) {
   return w.phrase.startsWith("you ") ? `You also ${w.phrase.slice(4)} ${where}.` : `Also, ${w.phrase} ${where}.`;
 }
 
-/** Wrong view first: everything else is measured wrong in it. Then what's hidden, then size, then other people. */
-const CAMERA_ORDER: CameraProblem["code"][] = ["no_person", "not_side", "not_front", "not_visible", "too_small", "several_people"];
-
 function cameraFix(reps: StoredRep[], judge: Judge, camera?: CameraProblem[]) {
-  const worst = [...(camera ?? [])].sort((a, b) => CAMERA_ORDER.indexOf(a.code) - CAMERA_ORDER.indexOf(b.code))[0];
+  const worst = byImportance(camera ?? [])[0];
   if (worst) return worst.message;
   if (reps.every((r) => r.confidence < MIN_CONFIDENCE))
     return `Film from the ${judge.profile?.view ?? judge.reference?.view ?? "side"} with your whole body in frame, and keep your joints clear of the rack and plates.`;
@@ -148,8 +147,8 @@ export function summarize(reps: StoredRep[], judge: Judge, camera?: CameraProble
   const checked = statuses.filter((s) => s !== "cant_assess").length;
   const firstChecked = statuses.findIndex((s) => s !== "cant_assess");
 
-  if (!total) return { headline: "Forma couldn't find any reps in this set.", fix: cameraFix(reps, judge, camera), faults: [], rep: null, total, checked };
-  if (!checked) return { headline: "Forma couldn't check this set.", fix: cameraFix(reps, judge, camera), faults: [], rep: 0, total, checked };
+  if (!total) return { headline: "Forma couldn't find any reps in this set.", brief: "Forma couldn't find any reps.", fix: cameraFix(reps, judge, camera), faults: [], rep: null, total, checked };
+  if (!checked) return { headline: "Forma couldn't check this set.", brief: "Forma couldn't check this set.", fix: cameraFix(reps, judge, camera), faults: [], rep: 0, total, checked };
 
   // Group findings by fault, in order of first appearance; a stable sort by count keeps ties in set order.
   const groups = new Map<string, { words: Words; finding: Finding; reps: number[] }>();
@@ -165,7 +164,7 @@ export function summarize(reps: StoredRep[], judge: Judge, camera?: CameraProble
 
   if (!ranked.length) {
     const headline = total === 1 ? "Your rep looks good." : checked === total ? `All ${total} reps look good.` : checked === 1 ? "The one rep Forma checked looks good." : `All ${checked} checked reps look good.`;
-    return { headline, fix: null, faults: [], rep: firstChecked, total, checked };
+    return { headline, brief: headline, fix: null, faults: [], rep: firstChecked, total, checked };
   }
 
   const allChecked = checked === total;
@@ -175,10 +174,12 @@ export function summarize(reps: StoredRep[], judge: Judge, camera?: CameraProble
     fix: g.words.fix,
   }));
   const main = faults[0];
+  // For lists: lead with where it starts, not "Your first 5 reps look good."
+  const brief = main.sentence.replace(/^Your first (?:rep looks|\d+ reps look) good\. /, "");
   let headline = main.sentence;
   if (ranked.length > 1) headline += ` ${alsoSentence(ranked[1][1].words, ranked[1][1].reps, shapeOf(ranked[1][1].reps, statuses, checked))}`;
   else if (main.reps.length === 1) headline += statuses.every((s, i) => s === "pass" || i === main.rep) ? " The rest look good." : " The other reps Forma checked look good.";
   // Its own frame says only that fault; the first frame carries the headline.
   faults[0] = { ...main, sentence: headline };
-  return { headline, fix: main.fix, faults, rep: main.rep, total, checked };
+  return { headline, brief, fix: main.fix, faults, rep: main.rep, total, checked };
 }
