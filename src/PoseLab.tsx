@@ -6,7 +6,7 @@ import { coverage, landmarkDiff } from "./analysis/compare";
 import { formatMetric as fmt } from "./analysis/cues";
 import { PROFILES } from "./analysis/profiles";
 import type { Lift } from "./analysis/segment";
-import { runPose, type Delegate, type Model, type PoseRun } from "./pose";
+import { runPose, type Delegate, type Model, type PoseRun, type Step } from "./pose";
 import { message } from "./session";
 
 /** Testing readout: camera check, reps, and squat rep results, without saving anything. */
@@ -30,7 +30,7 @@ export function PoseLab() {
   const [delegate, setDelegate] = useState<Delegate>("CPU");
   const [fps, setFps] = useState(15);
   const [lift, setLift] = useState<Lift>("squat");
-  const [progress, setProgress] = useState<{ done: number; total: number; started: number }>();
+  const [progress, setProgress] = useState<{ done: number; total: number; started: number; step: Step }>();
   const [run, setRun] = useState<PoseRun>();
   const [diff, setDiff] = useState<ReturnType<typeof landmarkDiff> | "none">();
   const [error, setError] = useState<string>();
@@ -75,10 +75,11 @@ export function PoseLab() {
   }, [run]);
 
   async function process(d: Delegate) {
-    const started = performance.now();
-    return runPose(video.current!, { clip: file!.name, model, delegate: d, fps }, (done, total) =>
-      setProgress({ done, total, started }),
-    );
+    let started = performance.now();
+    return runPose(video.current!, { clip: file!.name, model, delegate: d, fps }, (s) => {
+      if (s.step === "frames" && s.done === 0) started = performance.now();
+      setProgress({ done: s.done, total: s.total, started, step: s.step });
+    });
   }
 
   async function go(fn: () => Promise<void>) {
@@ -93,7 +94,7 @@ export function PoseLab() {
   }
 
   const busy = !!progress;
-  const eta = progress && progress.done > 0
+  const eta = progress?.step === "frames" && progress.done > 0
     ? ((performance.now() - progress.started) / progress.done) * (progress.total - progress.done) / 1000
     : undefined;
   const clipS = run ? run.frames.length / run.fps : 0;
@@ -148,7 +149,7 @@ export function PoseLab() {
         <div>
           <progress value={progress.done} max={progress.total} />
           <p className="muted">
-            Frame {progress.done} of {progress.total}
+            {progress.step === "frames" ? `Frame ${progress.done} of ${progress.total}` : progress.step === "model" ? `Loading model (${(progress.done / 1e6).toFixed(1)} MB)` : `Step: ${progress.step}`}
             {eta !== undefined && ` · about ${Math.ceil(eta)} s left`}
           </p>
         </div>

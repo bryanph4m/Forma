@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { isLift, LIFT_TITLES, LIFTS } from "../../convex/shared";
 import { clearClips } from "../clips";
+import { diagOn, lastAnalysis, logLines, setDiag } from "../diag";
 import { formatDate, go, message, setToken, useSession } from "../session";
 import { Header, INDEPENDENT, Item, More } from "../ui";
 
@@ -95,7 +96,14 @@ export function Settings() {
         <ul className="list">
           <li className="setting"><span>Storage used</span><span className="muted">{storage ?? "…"}</span></li>
           <li><Item href="#/privacy" title="Privacy" sub="What Forma stores, and how to delete it" /></li>
+          <li>
+            <label className="setting">
+              <span>Diagnostics</span>
+              <input type="checkbox" role="switch" className="switch" checked={diagOn()} onChange={(e) => { setDiag(e.target.checked); location.reload(); }} />
+            </label>
+          </li>
         </ul>
+        <LastAnalysis />
 
         <button className="danger" onClick={async () => {
           if (!confirming) return setConfirming(true);
@@ -111,5 +119,19 @@ export function Settings() {
         <p className="fine">Build {__BUILD__}</p>
       </main>
     </>
+  );
+}
+
+/** The last video analysis on this phone: each step with its time, and where it failed. For bug reports. */
+function LastAnalysis() {
+  const log = lastAnalysis();
+  const [copied, setCopied] = useState(false);
+  if (!log) return null;
+  const text = logLines(log).join("\n");
+  return (
+    <More label={`Last analysis: ${log.result === "ok" ? "finished" : log.result ? `failed at ${log.result.step}` : "didn't finish"}`}>
+      <pre className="diag-log">{text}</pre>
+      <button className="secondary" onClick={() => navigator.clipboard.writeText(text).then(() => setCopied(true), () => {})}>{copied ? "Copied" : "Copy"}</button>
+    </More>
   );
 }

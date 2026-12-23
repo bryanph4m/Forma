@@ -15,3 +15,7 @@ mannequin/
 .gstack/
 # Hevy screenshots for matching the look (personal data, Hevy property): never in the public repo
 design/hevy/
+# Generated test clips are ours to commit; private clips (*.mp4, *.mov above) stay out
+!e2e/*.mp4
+test-results/
+playwright-report/

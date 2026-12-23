@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { isLift } from "../../convex/shared";
 import { referenceJoints } from "../analysis/analyze";
@@ -7,9 +7,10 @@ import { byImportance, cameraCheck, detectView } from "../analysis/camera";
 import { buildReference } from "../analysis/generic";
 import { buildTrack, type View } from "../analysis/track";
 import { useExercise } from "../exercise";
-import { runPose, type PoseRun } from "../pose";
+import type { PoseRun } from "../pose";
 import { go, message, useSession } from "../session";
-import { Header, More, Progress, Thumb, VideoPick } from "../ui";
+import { Header, More, Thumb, VideoPick } from "../ui";
+import { AnalyzeVideo } from "./Analyze";
 
 /** Record the reference a generic exercise is judged against: 2 to 5 reps of the user's best form. */
 export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
@@ -18,24 +19,12 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
   const save = useMutation(api.exercises.saveReference);
   const saveBuiltin = useMutation(api.exercises.saveBuiltin);
   const admin = useQuery(api.exercises.amAdmin, token ? { sessionToken: token } : "skip");
-  const video = useRef<HTMLVideoElement>(null);
-  const [url, setUrl] = useState<string>();
   const [file, setFile] = useState<File>();
-  const [progress, setProgress] = useState<{ done: number; total: number; started: number }>();
+  const [busy, setBusy] = useState(false);
   const [run, setRun] = useState<PoseRun>();
   const [detected, setDetected] = useState<View | null>();
   const [view, setView] = useState<View>("side");
   const [error, setError] = useState<string>();
-
-  useEffect(() => {
-    if (!file) return;
-    const u = URL.createObjectURL(file);
-    setUrl(u);
-    setRun(undefined);
-    setError(undefined);
-    return () => URL.revokeObjectURL(u);
-  }, [file]);
-  useEffect(() => { if (url) void process(); }, [url]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const built = useMemo(() => {
     if (!run) return null;
@@ -49,22 +38,13 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
   if (ex === undefined) return <>{header}<main className="screen"><p className="muted">Loading…</p></main></>;
   if (ex === null) return <>{header}<main className="screen"><p>This exercise isn't in your list. <a href="#/add">Add it</a></p></main></>;
 
-  async function process() {
-    setError(undefined);
-    const started = performance.now();
-    setProgress({ done: 0, total: 1, started });
-    try {
-      const r = await runPose(video.current!, { clip: file!.name, model: "lite", delegate: "CPU", fps: 15 }, (done, total) => setProgress({ done, total, started }));
-      const v = detectView(r);
-      setDetected(v);
-      setView(v ?? "side");
-      setRun(r);
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setProgress(undefined);
-    }
-  }
+  const pick = (f: File) => { setRun(undefined); setError(undefined); setFile(f); };
+  const onRun = (r: PoseRun) => {
+    const v = detectView(r);
+    setDetected(v);
+    setView(v ?? "side");
+    setRun(r);
+  };
 
   const ref = built && !("error" in built.reference) ? built.reference : null;
   const problems = built ? byImportance(built.camera.problems) : [];
@@ -82,8 +62,7 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
           </More>
         </div>
 
-        {url && <div className="stage"><video ref={video} src={url} playsInline muted preload="auto" style={{ maxHeight: "32svh" }} /></div>}
-        {progress && <Progress {...progress} />}
+        {file && <AnalyzeVideo file={file} onRun={onRun} onBusy={setBusy} />}
 
         {run && built && (
           <div className="stack">
@@ -126,7 +105,7 @@ export function RecordReference({ exerciseKey }: { exerciseKey: string }) {
           </div>
         )}
         {error && <p className="error">{error}</p>}
-        {!progress && <VideoPick onPick={setFile} />}
+        {!busy && <VideoPick onPick={pick} />}
       </main>
     </>
   );

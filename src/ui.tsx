@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as Press, type ReactNode } from "react";
 import { removedText, undo, useRemovals } from "./remove";
 import { go } from "./session";
-import type { View } from "./analysis/track";
 import type { State } from "./analysis/state";
 
 // Forma's shared pieces: header bar, tab bar, list rows, thumbnails, icons (Forma's own line icons,
-// never Hevy's), the camera diagram and the film / choose-a-video buttons.
+// never Hevy's) and the film / choose-a-video buttons.
 
 const svg = (d: ReactNode, label?: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden={!label} aria-label={label} role={label ? "img" : undefined}>{d}</svg>
@@ -196,33 +195,6 @@ export function VideoPick({ onPick, disabled }: { onPick: (f: File) => void; dis
       <label className={`button${disabled ? " secondary" : ""}`}>{input(true)}Film a set</label>
       <label className="button secondary">{input(false)}Choose a video</label>
     </div>
-  );
-}
-
-/** What the phone should see: you, whole body in frame, from the side (in profile) or the front, camera at hip height. */
-export function CameraDiagram({ view }: { view: View }) {
-  const side = view === "side";
-  const line = { fill: "none", stroke: "currentColor", strokeWidth: 4, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
-  return (
-    <svg className="diagram" viewBox="0 0 300 170" role="img"
-      aria-label={side ? "Your phone sees you from the side, whole body in frame, held at hip height." : "Your phone sees you from the front, whole body in frame, held at hip height."}>
-      <rect className="cam" x="105" y="4" width="90" height="162" rx="16" fill="none" stroke="currentColor" strokeWidth="3" />
-      <g className="body">
-        <circle cx="150" cy="36" r="10" fill="currentColor" />
-        {side ? (
-          <>
-            <path d="M159 36 l5 3 -5 2" {...line} strokeWidth={3} />
-            <path {...line} d="M150 48 L147 96 M150 58 L158 80 L170 74 M147 96 L156 126 L148 152 L163 152" />
-          </>
-        ) : (
-          <path {...line} d="M150 48 L150 96 M150 58 L132 84 M150 58 L168 84 M150 96 L139 152 M150 96 L161 152" />
-        )}
-      </g>
-      <path d="M40 96 H100 M200 96 H232" stroke="currentColor" strokeDasharray="4 5" />
-      <text x="40" y="88" fontSize="13" fill="currentColor">hip height</text>
-      <text x="236" y="40" fontSize="13" fill="currentColor">{side ? "side" : "front"}</text>
-      <text x="236" y="56" fontSize="13" fill="currentColor">view</text>
-    </svg>
   );
 }
 

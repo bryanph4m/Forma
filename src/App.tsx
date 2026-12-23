@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
 import { sweepClips } from "./clips";
+import { diagOn, layoutLine } from "./diag";
 import { isExerciseKey } from "./exercise";
 import { PoseLab } from "./PoseLab";
 import { AddExercise } from "./screens/AddExercise";
@@ -49,8 +50,33 @@ export function App() {
       {body}
       <RemovalToasts />
       {tab && <TabBar active={tab} />}
+      {diagOn() && <LayoutProbe route={[screen, arg].filter(Boolean).join("/")} />}
     </div>
   );
+}
+
+const heights: string[] = []; // innerHeight over time since launch: "0.3s 797", "0.9s 844"
+/** Diagnostics on: the layout numbers over every screen, measured again on every resize, scroll, focus and tab change. */
+function LayoutProbe({ route }: { route: string }) {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    const update = () => {
+      const h = `${(performance.now() / 1000).toFixed(1)}s ${innerHeight}`;
+      if (heights.at(-1)?.split(" ")[1] !== String(innerHeight)) heights.push(h);
+      setText(`${layoutLine(route)}\ninner over time: ${heights.slice(-6).join(" → ")}`);
+    };
+    update();
+    const timers = [300, 1000, 2500].map((ms) => setTimeout(update, ms));
+    const events = ["resize", "scroll", "focusin", "focusout", "visibilitychange", "orientationchange"];
+    events.forEach((e) => addEventListener(e, update, { passive: true }));
+    visualViewport?.addEventListener("resize", update);
+    return () => {
+      timers.forEach(clearTimeout);
+      events.forEach((e) => removeEventListener(e, update));
+      visualViewport?.removeEventListener("resize", update);
+    };
+  }, [route]);
+  return <pre className="diag-probe" aria-hidden>{text}</pre>;
 }
 
 function Connect() {

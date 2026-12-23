@@ -1,10 +1,28 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
+// The pose wasm and models (public/, copied by postinstall) are cached on the phone under a name that changes with
+// their content, so a new MediaPipe or model replaces the cached copy instead of being served the old one forever.
+const POSE_FILES = { wasm: "public/mediapipe/wasm/vision_wasm_internal.wasm", lite: "public/models/pose_landmarker_lite.task", full: "public/models/pose_landmarker_full.task" };
+const hash = createHash("sha256");
+const bytes: Record<string, number> = {};
+for (const [k, f] of Object.entries(POSE_FILES)) {
+  const b = readFileSync(f);
+  bytes[k] = b.length;
+  hash.update(b);
+}
+const POSE_CACHE = `pose-${hash.digest("hex").slice(0, 10)}`;
+
 export default defineConfig({
-  // Build stamp in the footer, so a phone test can confirm which version is running.
-  define: { __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC") },
+  define: {
+    // Build stamp in Settings, so a phone test can confirm which version is running.
+    __BUILD__: JSON.stringify(new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC"),
+    __POSE_BYTES__: JSON.stringify(bytes),
+    __POSE_CACHE__: JSON.stringify(POSE_CACHE),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -28,12 +46,13 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
-        // Pose model and wasm are too big to precache; cache them on first use.
+        // Pose model and wasm are too big to precache; cache them on first use. Only complete 200 responses are kept,
+        // and main.tsx deletes caches from older versions.
         runtimeCaching: [
           {
             urlPattern: ({ url }) => /^\/(models|mediapipe)\//.test(url.pathname),
             handler: "CacheFirst",
-            options: { cacheName: "pose-assets" },
+            options: { cacheName: POSE_CACHE, cacheableResponse: { statuses: [200] } },
           },
         ],
       },

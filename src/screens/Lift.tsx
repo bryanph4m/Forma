@@ -5,7 +5,7 @@ import { formatWeight, isLift } from "../../convex/shared";
 import { summarize } from "../analysis/summary";
 import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, message, useSession } from "../session";
-import { CameraDiagram, Header, Item, More, StateBadge, Thumb } from "../ui";
+import { Header, Item, More, StateBadge, Thumb } from "../ui";
 import { useRemoveExercise } from "./Exercises";
 
 type Tab = "summary" | "history" | "how";
@@ -82,14 +82,12 @@ export function LiftPage({ lift }: { lift: string }) {
 function HowTo({ ex, ready, checks }: { ex: ExerciseInfo; ready: boolean; checks: number }) {
   const { token } = useSession();
   const clearOwn = useMutation(api.exercises.clearReference);
-  const view = ex.profile?.view ?? ex.reference?.view ?? null;
   const metrics = ex.profile?.metrics.filter((m) => !m.rule.experimental) ?? [];
 
   return (
     <div className="stack" style={{ gap: 20 }}>
       <section className="stack">
         <h2 className="h2">Camera</h2>
-        {view && <CameraDiagram view={view} />}
         <p>{ex.setup}</p>
       </section>
 

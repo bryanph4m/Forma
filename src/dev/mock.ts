@@ -58,7 +58,13 @@ export const client = {
     localQueryResult: () => (DATA[name(q)] ?? (() => null))(args ?? {}),
     journal: () => undefined,
   }),
-  mutation: async () => null, // preview: nothing is saved
+  // A saved check stays in memory until reload, so a full run in the browser ends on its result screen; other writes do nothing.
+  mutation: async (f: FunctionReference<"mutation">, a: Record<string, unknown>) => {
+    if (name(f) !== "analyses:save") return null;
+    const id = `new${Date.now()}`;
+    (CHECKS[String(a.lift)] ??= []).unshift({ _id: id, _creationTime: Date.now(), lift: a.lift, clip: a.clip, side: a.side, breakdownRep: a.breakdownRep, reps: a.reps });
+    return id;
+  },
   query: async () => null,
   action: async (f: FunctionReference<"action">, args: Record<string, unknown>) => (ACTIONS[name(f)] ?? (() => null))(args ?? {}),
 } as unknown as ConvexReactClient;

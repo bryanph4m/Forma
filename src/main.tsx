@@ -3,10 +3,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import { App } from "./App";
+import { applyDiag } from "./diag";
 import { startPressFeedback } from "./press";
 import "./styles.css";
 
 startPressFeedback();
+applyDiag();
+// Pose files cached by older versions (the cache name follows their content): about 20 MB each, never read again.
+globalThis.caches?.keys().then((names) => names.filter((n) => n.startsWith("pose") && n !== __POSE_CACHE__).forEach((n) => caches.delete(n))).catch(() => {});
 
 // Check for a new version whenever the app comes back to the foreground. The installed iOS app
 // otherwise keeps running the cached version until a later launch. autoUpdate then reloads into it.

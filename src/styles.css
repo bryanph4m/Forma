@@ -73,15 +73,19 @@
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; }
-/* The page paints its own background; the root behind it is the bars' colour. Anything outside the page then
-   matches the tab bar: overscroll at either end, and the strip at the bottom of the screen that iOS leaves outside
-   the page in a Home Screen app installed while the status bar was black-translucent (WebKit bugs 313800, 336512). */
-html { background: var(--bar); color: var(--text); font: 16px/1.4 Figtree, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
-html:has(.app.no-tabs) { background: var(--bg); }
+html { background: var(--bg); color: var(--text); font: 16px/1.4 Figtree, -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 body { margin: 0; }
 h1, h2, h3, p { margin: 0; }
 a { color: var(--accent); }
 .app { min-height: 100svh; background: var(--bg); padding-bottom: calc(env(safe-area-inset-bottom) + 64px); }
+/* Home Screen app: iOS 26 can start it one status bar short and grows it to the full screen only once the page is
+   taller than that (WebKit bug 301108). A short page (Exercises, at launch) then kept the short height, and the tab bar
+   sat above a strip at the bottom of the screen; a long one (Settings) didn't. So the page is always at least the full
+   screen: the short height plus the status bar. min() with 100lvh keeps it from scrolling where the status bar is
+   opaque (inset 0). */
+@media (display-mode: standalone) {
+  .app { min-height: min(100lvh, calc(100svh + env(safe-area-inset-top))); }
+}
 .app.no-tabs { padding-bottom: env(safe-area-inset-bottom); }
 .screen { max-width: 40rem; margin: 0 auto; padding: 12px 16px 24px; display: grid; gap: 16px; align-content: start; }
 .screen > .list, .screen > .tabs, .screen > .sets { margin-inline: -16px; } /* full-width rows, edge to edge */
@@ -175,9 +179,7 @@ details > summary::-webkit-details-marker { display: none; }
 .pill.ready { color: var(--pass); }
 
 /* ---------- Check screen ---------- */
-.diagram { width: 100%; max-width: 300px; margin: 0 auto; display: block; color: var(--muted); }
-.diagram .body { color: var(--text); }
-.diagram .cam { color: var(--accent); }
+.stage .analyze { position: absolute; inset: 0; margin: auto; width: fit-content; height: 60px; padding: 0 36px; font-size: 1.15rem; border-radius: 999px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35); }
 .progress { display: grid; gap: 6px; }
 .progress-track { height: 8px; border-radius: 999px; background: var(--surface); overflow: hidden; }
 .progress-fill { height: 100%; background: var(--accent); transition: width 0.2s; }
@@ -277,3 +279,11 @@ g[data-pressed] .dot { opacity: 0.6; }
 .toast { pointer-events: auto; max-width: calc(40rem - 24px); width: 100%; margin: 0 auto; display: flex; align-items: center; gap: 12px; padding: 4px 4px 4px 16px; border-radius: 12px; background: var(--text); color: var(--bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25); }
 .toast span { flex: 1; }
 .toast button { background: none; color: inherit; min-height: 44px; --press: rgba(127, 127, 127, 0.3); }
+
+/* ---------- Diagnostics (Settings › Diagnostics; src/diag.ts) ----------
+   Bright colours show whose background a strip on screen is: html magenta, the page cyan, the tab bar green. */
+html[data-diag] { background: #ff00ff !important; }
+html[data-diag] .app { background: #00d0ff !important; }
+html[data-diag] .tabbar { background: #6cff00 !important; }
+.diag-probe { position: fixed; z-index: 50; left: 4px; right: 4px; top: calc(env(safe-area-inset-top) + 52px); margin: 0; padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.78); color: #fff; font: 10px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }
+.diag-log { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface); font: 11px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
