@@ -52,14 +52,22 @@ export const logLines = (l: AnalysisLog) => [
     : `failed at ${l.result.step}: ${l.result.error}${l.result.detail ? ` (${l.result.detail})` : ""}`,
 ];
 
+const OLD = "forma.oldLayout";
 export const diagOn = () => localStorage.getItem(DIAG) === "1";
-export function setDiag(on: boolean) {
+/** Diagnostics only: the page's pre-fix minimum height (100svh), to compare the two on the same install. */
+export const oldLayoutOn = () => diagOn() && localStorage.getItem(OLD) === "1";
+export function setDiag(on: boolean, old = false) {
   if (on) localStorage.setItem(DIAG, "1");
   else localStorage.removeItem(DIAG);
+  if (on && old) localStorage.setItem(OLD, "1");
+  else localStorage.removeItem(OLD);
   applyDiag();
 }
 /** Bright colours for html, .app and the tab bar, so a strip on screen shows whose it is. */
-export const applyDiag = () => document.documentElement.toggleAttribute("data-diag", diagOn());
+export function applyDiag() {
+  document.documentElement.toggleAttribute("data-diag", diagOn());
+  document.documentElement.toggleAttribute("data-old-layout", oldLayoutOn());
+}
 
 /** One line of layout numbers, in CSS px. */
 export function layoutLine(route: string) {
@@ -78,6 +86,6 @@ export function layoutLine(route: string) {
     `${(performance.now() / 1000).toFixed(1)}s #/${route}`,
     `screen ${screen.height} inner ${innerHeight} vv ${vv ? `${Math.round(vv.height)}@${Math.round(vv.offsetTop)}` : "-"} client ${document.documentElement.clientHeight} scrollH ${document.documentElement.scrollHeight} y ${Math.round(scrollY)}`,
     `vh ${probe("height:100vh")} svh ${probe("height:100svh")} dvh ${probe("height:100dvh")} lvh ${probe("height:100lvh")} safe ${probe("height:env(safe-area-inset-top)")}/${probe("height:env(safe-area-inset-bottom)")}`,
-    `bar ${bar ? `${Math.round(bar.top)}–${Math.round(bar.bottom)} (${Math.round(bar.height)})` : "none"} app ${app ? Math.round(app.height) : "-"} ${installed() ? "standalone" : "tab"}`,
+    `bar ${bar ? `${Math.round(bar.top)}–${Math.round(bar.bottom)} (${Math.round(bar.height)})` : "none"} app ${app ? Math.round(app.height) : "-"} ${installed() ? "standalone" : "tab"}${oldLayoutOn() ? " OLD LAYOUT" : ""}`,
   ].join("\n");
 }

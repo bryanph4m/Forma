@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { isLift, LIFT_TITLES, LIFTS } from "../../convex/shared";
 import { clearClips } from "../clips";
-import { diagOn, lastAnalysis, logLines, setDiag } from "../diag";
+import { diagOn, lastAnalysis, logLines, oldLayoutOn, setDiag } from "../diag";
 import { formatDate, go, message, setToken, useSession } from "../session";
 import { Header, INDEPENDENT, Item, More } from "../ui";
 
@@ -102,6 +102,14 @@ export function Settings() {
               <input type="checkbox" role="switch" className="switch" checked={diagOn()} onChange={(e) => { setDiag(e.target.checked); location.reload(); }} />
             </label>
           </li>
+          {diagOn() && (
+            <li>
+              <label className="setting">
+                <span>Old layout (before the bar fix)</span>
+                <input type="checkbox" role="switch" className="switch" checked={oldLayoutOn()} onChange={(e) => { setDiag(true, e.target.checked); location.reload(); }} />
+              </label>
+            </li>
+          )}
         </ul>
         <LastAnalysis />
 

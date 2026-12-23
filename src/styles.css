@@ -285,5 +285,6 @@ g[data-pressed] .dot { opacity: 0.6; }
 html[data-diag] { background: #ff00ff !important; }
 html[data-diag] .app { background: #00d0ff !important; }
 html[data-diag] .tabbar { background: #6cff00 !important; }
+html[data-old-layout] .app { min-height: 100svh !important; } /* Diagnostics › Old layout: the page height before the fix */
 .diag-probe { position: fixed; z-index: 50; left: 4px; right: 4px; top: calc(env(safe-area-inset-top) + 52px); margin: 0; padding: 4px 6px; border-radius: 6px; background: rgba(0, 0, 0, 0.78); color: #fff; font: 10px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap; pointer-events: none; }
 .diag-log { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--surface); font: 11px/1.4 ui-monospace, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
