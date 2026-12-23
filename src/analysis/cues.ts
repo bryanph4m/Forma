@@ -34,7 +34,16 @@ export function faultText(
     return ref ? deviationText(ref, id, f.value, generic?.values?.[`at:${id}`] ?? 0.5) : `${id} differs from your reference`;
   }
   const m = metricDef(profile, f.metric);
-  if (m && f.reason === "limit" && m.faultHigh && m.faultLow) return f.value > f.bound ? m.faultHigh : m.faultLow;
-  const base = m?.cue?.fault ?? m?.label ?? f.metric;
-  return f.reason === "drift" ? `${base} (changed vs rep ${f.baselineRep! + 1})` : base;
+  if (f.reason === "drift") return driftText(m, f);
+  if (m && m.faultHigh && m.faultLow) return f.value > f.bound ? m.faultHigh : m.faultLow;
+  return m?.cue?.fault ?? m?.label ?? f.metric;
+}
+
+/**
+ * A rep inside the limit that changed from the baseline rep. Never the limit's fault text: that rep did
+ * reach the limit ("you squat less deep than on rep 1", not "stopped short of parallel").
+ */
+export function driftText(m: MetricDef | undefined, f: Finding) {
+  const rep = `rep ${(f.baselineRep ?? 0) + 1}`;
+  return m?.cue?.youDrift ? `${m.cue.youDrift} than on ${rep}` : `${(m?.label ?? f.metric).toLowerCase()} changed from ${rep}`;
 }

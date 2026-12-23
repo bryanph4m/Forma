@@ -32,6 +32,10 @@ export const draftSchema = z.object({
       max: z.number().nullable(),
       drift: z.number(),
       fault: z.string(),
+      /** Second person, for a rep past min or max: "you don't lower far enough". "" when there's no limit. */
+      you: z.string(),
+      /** Second person, for a rep that changed from rep 1, read with "than on rep 1" after it: "you stay higher at the bottom". "" when drift is 0. */
+      youDrift: z.string(),
       cue: z.string(),
       filming: z.string(),
     }),
@@ -71,6 +75,13 @@ export function checkDraft(d: Draft): string[] {
     if (Math.abs(m.drift) > (hi - lo) / 4) errs.push(`${at}: drift ${m.drift} is too large`);
     if (!m.label.trim() || m.label.length > 60) errs.push(`${at}: label must be 1 to 60 characters`);
     for (const s of [m.fault, m.cue, m.filming]) if (!s.trim() || s.length > 200) errs.push(`${at}: texts must be 1 to 200 characters`);
+    // Drafts saved before Dec 22 have no phrases (undefined): the result screen falls back to "Main issue: <fault>".
+    const phrase = (s: string | undefined, needed: boolean, name: string) => {
+      if (needed && !s?.trim()) errs.push(`${at}: ${name} is needed`);
+      if (s && (s.length > 120 || !/^(you|your|the)\b/i.test(s) || /\d/.test(s))) errs.push(`${at}: ${name} starts with "you", "your" or "the", has no numbers, at most 120 characters`);
+    };
+    phrase(m.you, m.min !== null || m.max !== null, "you");
+    phrase(m.youDrift, m.drift !== 0, "youDrift");
   }
   return errs;
 }

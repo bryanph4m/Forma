@@ -60,7 +60,7 @@ export function cameraCheck(
 
   const size = median(found.map((f) => poseSize(Array.from({ length: 33 }, (_, i) => ({ x: f[i * 4], y: f[i * 4 + 1] })), aspect)));
   if (size < MIN_SIZE)
-    problems.push({ code: "too_small", message: "You're small in the frame. Move the camera closer, 3 to 4 m away, with your whole body still in view." });
+    problems.push({ code: "too_small", message: "You're small in the frame. Move the camera closer, so you fill most of its height with your whole body still in view." });
 
   const ratio = shoulderRatio(found, aspect);
   if (setup.view === "side" && ratio >= MAX_SHOULDER_RATIO)

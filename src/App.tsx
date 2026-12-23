@@ -1,5 +1,5 @@
 import { useAction, useMutation, useQuery } from "convex/react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { api } from "../convex/_generated/api";
 import { randomHex, sha256Hex } from "../convex/crypto";
 import { LIFT_TITLES, type Lift } from "../convex/shared";
@@ -20,12 +20,16 @@ import { formatDate, go, installed, message, setToken, useRoute, useSession } fr
 
 export const LIFTS: Lift[] = ["squat", "bench", "deadlift"];
 
+/** Dev only: the result screen in every state with made-up data (#/gallery). Not in production builds. */
+const Gallery = import.meta.env.DEV ? lazy(() => import("./screens/Gallery")) : () => null;
+
 export function App() {
-  const [screen, arg] = useRoute();
+  const [screen, arg, ...rest] = useRoute();
   const { me } = useSession();
 
   let body;
-  if (screen === "lab") body = <PoseLab />;
+  if (import.meta.env.DEV && screen === "gallery") body = <Suspense fallback={null}><Gallery n={arg} view={rest[0]} /></Suspense>;
+  else if (screen === "lab") body = <PoseLab />;
   else if (screen === "privacy") body = <Privacy />;
   else if (screen === "settings") body = <Settings />;
   else if (me === undefined) body = <p className="card muted">Checking Hevy connection…</p>;
@@ -34,7 +38,7 @@ export function App() {
   else if (screen === "check" && isExerciseKey(arg)) body = <Check lift={arg} />;
   else if (screen === "reference" && isExerciseKey(arg)) body = <RecordReference exerciseKey={arg} />;
   else if (screen === "add") body = <AddExercise />;
-  else if (screen === "result" && arg) body = <Result id={arg} />;
+  else if (screen === "result" && arg) body = <Result id={arg} view={rest[0]} rep={rest[1]} />;
   else body = <><Install /><Lifts /></>;
 
   return (

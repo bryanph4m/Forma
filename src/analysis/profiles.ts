@@ -25,6 +25,7 @@ export const SQUAT: Profile = {
         cue: "Sit down between your heels until your hip crease drops below your knees.",
         accessory: "Box Squat (Barbell)",
         filming: "Film at hip height from exactly side-on. A camera above hip height makes depth look shallower.",
+        you: "you stop above parallel",
       },
     },
     {
@@ -38,6 +39,9 @@ export const SQUAT: Profile = {
         cue: "Brace before each rep and keep your chest proud on the way down, so the bar stays over midfoot.",
         accessory: "Front Squat",
         filming: "Put the camera square to your side. An angled camera changes how much lean shows.",
+        youHigh: "you lean further forward than Hevy's demo",
+        youLow: "you stay more upright than Hevy's demo",
+        youDrift: "you lean further forward",
       },
     },
     {
@@ -49,6 +53,8 @@ export const SQUAT: Profile = {
         cue: "Drive your upper back into the bar out of the bottom, so hips and chest rise together.",
         accessory: "Pause Squat (Barbell)",
         filming: "Keep your whole body in frame through the bottom, so hips and shoulders are both tracked.",
+        you: "your hips rise before your chest",
+        youDrift: "your hips rise ahead of your chest more",
       },
     },
     {
@@ -60,6 +66,8 @@ export const SQUAT: Profile = {
         cue: "Keep the bar over the middle of your foot, with weight through the whole foot rather than the toes.",
         accessory: "Goblet Squat",
         filming: "Keep both feet fully in frame. Forma finds midfoot from your heel and toes.",
+        you: "the bar drifts in front of your midfoot",
+        youDrift: "the bar drifts further forward",
       },
     },
     {
@@ -71,6 +79,7 @@ export const SQUAT: Profile = {
         cue: "Keep your heels down and push the floor away through your whole foot.",
         accessory: "Goblet Squat",
         filming: "Keep the camera low enough that your feet are clearly in frame.",
+        you: "your heels lift",
       },
     },
   ],
@@ -94,6 +103,7 @@ export const BENCH: Profile = {
         cue: "Bring the bar to the same spot on your chest every rep, around the bottom of your sternum.",
         accessory: "Bench Press - Close Grip (Barbell)",
         filming: "Keep the camera level with your shoulder so the touch point isn't hidden by the bar.",
+        youDrift: "the bar touches lower on your chest",
       },
     },
     {
@@ -105,6 +115,8 @@ export const BENCH: Profile = {
         cue: "Press back toward your face so the bar finishes over your shoulders.",
         accessory: "Floor Press (Barbell)",
         filming: "Film exactly side-on so the bar's path across your body shows clearly.",
+        you: "the bar finishes away from over your shoulders",
+        youDrift: "the bar finishes further from over your shoulders",
       },
     },
     {
@@ -116,6 +128,8 @@ export const BENCH: Profile = {
         cue: "Finish every rep with your elbows fully straight before the next one.",
         accessory: "JM Press (Barbell)",
         filming: "Keep your arm in frame at the top; a rack upright in front of it hides the elbow.",
+        you: "you don't fully lock out your elbows",
+        youDrift: "your elbows straighten less at the top",
       },
     },
     {
@@ -127,6 +141,7 @@ export const BENCH: Profile = {
         cue: "Drive through your feet into the floor while keeping your glutes on the bench.",
         accessory: "Feet Up Bench Press (Barbell)",
         filming: "Keep your hips and the bench in frame.",
+        you: "your hips leave the bench",
       },
     },
   ],
@@ -150,6 +165,7 @@ export const DEADLIFT: Profile = {
         cue: "Set up with your shoulders over or just in front of the bar before you pull.",
         accessory: "Romanian Deadlift (Barbell)",
         filming: "Film exactly side-on at hip height so the bar and shoulders line up honestly.",
+        you: "your shoulders start behind the bar",
       },
     },
     {
@@ -161,6 +177,7 @@ export const DEADLIFT: Profile = {
         cue: "Push the floor away with your legs so your chest and hips rise together off the floor.",
         accessory: "Front Squat",
         filming: "Keep your whole body in frame from liftoff to lockout.",
+        youDrift: "your hips shoot up ahead of your chest more",
       },
     },
     {
@@ -172,6 +189,8 @@ export const DEADLIFT: Profile = {
         cue: "Keep the bar dragging up your shins and thighs the whole way.",
         accessory: "Romanian Deadlift (Barbell)",
         filming: "Film exactly side-on; an angled camera makes the bar look further out.",
+        you: "the bar drifts away from your legs",
+        youDrift: "the bar drifts further from your legs",
       },
     },
     {
@@ -183,6 +202,8 @@ export const DEADLIFT: Profile = {
         cue: "Finish tall: squeeze your glutes until your hips are fully through.",
         accessory: "Hip Thrust (Barbell)",
         filming: "Keep your hips and shoulders in frame at the top.",
+        you: "you don't fully lock out your hips",
+        youDrift: "your hips lock out less",
       },
     },
     {
@@ -194,6 +215,8 @@ export const DEADLIFT: Profile = {
         cue: "Straighten your knees fully at the top of every rep.",
         accessory: "Rack Pull",
         filming: "Keep your knees in frame and clear of the plates at the top.",
+        you: "you don't fully straighten your knees at the top",
+        youDrift: "your knees straighten less at the top",
       },
     },
     {
@@ -205,6 +228,7 @@ export const DEADLIFT: Profile = {
         cue: "Stand straight at the top instead of leaning back.",
         accessory: "Rack Pull",
         filming: "Film exactly side-on so the lean shows accurately.",
+        you: "you lean back at the top",
       },
     },
   ],

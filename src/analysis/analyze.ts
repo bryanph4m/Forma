@@ -6,8 +6,11 @@ import { analyzeGeneric, angleSet, type Reference } from "./generic";
 import { cameraSetup, profileMetrics, profileReps, rulesOf, type PointRef, type Profile } from "./profile";
 import { buildTrack, type Joint } from "./track";
 
-/** Expert profiles checked against real clips so far; the others say they're unvalidated. */
-export const VALIDATED: Record<Lift, boolean> = { squat: true, bench: false, deadlift: false };
+/**
+ * Expert profiles that passed the validation targets in CLAUDE.md on real clips. None yet (Dec 22): the only real
+ * squat clip fails the expert profile's camera check, so squat isn't validated either. Unvalidated rules show "Beta".
+ */
+export const VALIDATED: Record<Lift, boolean> = { squat: false, bench: false, deadlift: false };
 
 /** The joints a reference's angles use: what the camera check asks to see. */
 export function referenceJoints(ref: Reference): Joint[] {

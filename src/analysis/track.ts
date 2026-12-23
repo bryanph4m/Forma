@@ -37,6 +37,8 @@ export type Track = {
   side: Side;
   /** True when the clip had the lifter facing left and x was flipped. */
   mirrored: boolean;
+  /** Frame width ÷ height: x runs 0..aspect. toVideo() undoes the mirroring and scaling. */
+  aspect: number;
   /** Per joint, per frame: frame heights, y up, lifter facing +x. null = not usable. */
   pts: Record<Joint, (Pt | null)[]>;
   /** Raw visibility passed before gap filling. Rep confidence is built from this. */
@@ -111,12 +113,16 @@ export function buildTrack(run: RunLike, smoothing = DEFAULT_SMOOTHING, view: Vi
     view,
     side,
     mirrored,
+    aspect,
     pts,
     seen: sides[side].seen,
     sides,
     lengths: { shin: lengthOf("knee", "ankle"), upperArm: lengthOf("shoulder", "elbow"), torso: lengthOf("shoulder", "hip") },
   };
 }
+
+/** A Track point back in the video's normalized image coordinates (0..1, y down), for drawing over the video. */
+export const toVideo = (t: Pick<Track, "mirrored" | "aspect">, p: Pt): Pt => ({ x: (t.mirrored ? t.aspect - p.x : p.x) / t.aspect, y: 1 - p.y });
 
 /** Linear fill of interior gaps of MAX_GAP frames or fewer. */
 export function fillGaps(series: (Pt | null)[]): (Pt | null)[] {

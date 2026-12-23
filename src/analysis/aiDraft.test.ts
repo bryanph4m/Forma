@@ -9,7 +9,7 @@ import { buildTrack } from "./track";
 
 const m = (o: Partial<Draft["metrics"][number]>): Draft["metrics"][number] => ({
   id: "depth", label: "Knee angle at the bottom", measure: "angle", points: ["hip", "knee", "ankle"], scale: null,
-  read: "turn", min: null, max: 100, drift: 15, fault: "Didn't squat deep", cue: "Sit lower.", filming: "Film side-on.", ...o,
+  read: "turn", min: null, max: 100, drift: 15, fault: "Didn't squat deep", you: "you don't squat deep", youDrift: "you stay higher at the bottom", cue: "Sit lower.", filming: "Film side-on.", ...o,
 });
 const squat: Draft = {
   supported: true, reason: "", name: "squat", view: "side",

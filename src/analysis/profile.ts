@@ -23,8 +23,13 @@ export type Measure =
 export type Window = "rep" | "descent" | "ascent" | { untilAbove: [PointRef, PointRef] };
 
 export type Unit = "°" | "×" | "shins" | "upper arms" | "torsos";
-/** accessory is optional: only expert profiles name one (and only they offer a corrective routine). */
-export type Cue = { fault: string; cue: string; accessory?: string; filming: string };
+/**
+ * accessory is optional: only expert profiles name one (and only they offer a corrective routine).
+ * Second-person phrases for the result screen's sentences, no numbers (src/analysis/summary.ts):
+ * - you: a rep past the limit ("you stop above parallel"); youHigh/youLow instead when the rule has both a min and a max.
+ * - youDrift: a rep inside the limit that changed from the baseline rep. Read with "than on rep N" after it ("you squat less deep").
+ */
+export type Cue = { fault: string; cue: string; accessory?: string; filming: string; you?: string; youHigh?: string; youLow?: string; youDrift?: string };
 
 export type MetricDef = {
   id: string;
@@ -102,7 +107,7 @@ export function measurePoints(m: Measure): PointRef[] {
   }
 }
 
-function measureAt(t: Track, m: Measure, i: number): number | null {
+export function measureAt(t: Track, m: Measure, i: number): number | null {
   const P = (r: PointRef) => point(t, r, i);
   const len = (s: Scale) => t.lengths[s];
   switch (m.kind) {
@@ -120,7 +125,7 @@ function measureAt(t: Track, m: Measure, i: number): number | null {
   }
 }
 
-function windowFrames(t: Track, r: Rep, w: Window): [number, number] {
+export function windowFrames(t: Track, r: Rep, w: Window): [number, number] {
   if (w === "rep") return [r.start, r.end];
   if (w === "descent") return [r.start, r.turn];
   if (w === "ascent") return [r.turn, r.end];
@@ -134,15 +139,22 @@ function windowFrames(t: Track, r: Rep, w: Window): [number, number] {
 
 /** Lead's rise ÷ follow's rise until lead has climbed `share` of its ascent, measured by height so a pause at the bottom doesn't distort it. */
 function riseRatio(t: Track, r: Rep, m: Extract<Measure, { kind: "riseRatio" }>): number | null {
-  const lead0 = point(t, m.lead, r.turn), follow0 = point(t, m.follow, r.turn), leadTop = point(t, m.lead, r.end);
-  if (!lead0 || !follow0 || !leadTop) return null;
+  const i = riseFrame(t, r, m);
+  if (i === null) return null;
+  const lead0 = point(t, m.lead, r.turn)!, follow0 = point(t, m.follow, r.turn), lead = point(t, m.lead, i)!, follow = point(t, m.follow, i);
+  if (!follow0 || !follow) return null;
+  return (lead.y - lead0.y) / Math.max(follow.y - follow0.y, RISE_FLOOR * t.lengths.shin); // floor keeps a stalled follower finite
+}
+export const RISE_FLOOR = 0.05;
+
+/** The frame where riseRatio is read: the lead point has climbed `share` of its ascent. */
+export function riseFrame(t: Track, r: Rep, m: Extract<Measure, { kind: "riseRatio" }>): number | null {
+  const lead0 = point(t, m.lead, r.turn), leadTop = point(t, m.lead, r.end);
+  if (!lead0 || !leadTop) return null;
   const target = lead0.y + m.share * (leadTop.y - lead0.y);
   for (let i = r.turn + 1; i <= r.end; i++) {
     const lead = point(t, m.lead, i);
-    if (!lead || lead.y < target) continue;
-    const follow = point(t, m.follow, i);
-    if (!follow) return null;
-    return (lead.y - lead0.y) / Math.max(follow.y - follow0.y, 0.05 * t.lengths.shin); // floor keeps a stalled follower finite
+    if (lead && lead.y >= target) return i;
   }
   return null;
 }

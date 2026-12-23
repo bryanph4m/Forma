@@ -1,76 +1,187 @@
 import { useAction, useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../convex/_generated/api";
 import type { Doc } from "../../convex/_generated/dataModel";
-import { formatWeight, NOTE_MAX, ROUTINE } from "../../convex/shared";
+import { formatWeight, isLift, NOTE_MAX, ROUTINE } from "../../convex/shared";
+import { analyze, VALIDATED, type Judge } from "../analysis/analyze";
 import { MIN_CONFIDENCE } from "../analysis/breakdown";
 import { cueOf, faultText, formatMetric, metricDef } from "../analysis/cues";
+import { summarize, wordsOf, type Fault, type Summary } from "../analysis/summary";
 import { loadClip, removeClip, type Clip } from "../clips";
-import { useExercise, type ExerciseInfo } from "../exercise";
+import { judgeLine, useExercise, type ExerciseInfo } from "../exercise";
 import { formatDate, go, installed, message, useSession } from "../session";
+import type { PoseRun } from "../pose";
+import { FaultFrames, type Slide } from "./FaultFrames";
 import { Replay } from "./Replay";
 
 type Analysis = Doc<"analyses">;
 type Units = "kg" | "lb";
+type Recomputed = ReturnType<typeof analyze>;
 
-export function Result({ id }: { id: string }) {
+/** #/result/<id> (the set in five seconds), #/result/<id>/more (the detail), #/result/<id>/rep/<n> (one rep's replay and numbers). */
+export function Result({ id, view, rep }: { id: string; view?: string; rep?: string }) {
   const { token, me } = useSession();
   const a = useQuery(api.analyses.get, token ? { sessionToken: token, id } : "skip");
-  const remove = useMutation(api.analyses.remove);
+  const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const ex = useExercise(a?.lift ?? "");
-  const [picked, setPicked] = useState<number>();
   const [clip, setClip] = useState<Clip | null>();
   useEffect(() => { loadClip(id).then(setClip); }, [id]);
+  const judge = useMemo<Judge | null>(() => (ex ? { profile: ex.profile, reference: ex.reference } : null), [ex?.profile, ex?.reference]); // eslint-disable-line react-hooks/exhaustive-deps
+  const again = useRecomputed(clip, judge);
 
   if (a === undefined) return <p className="card muted">Loading…</p>;
   if (a === null) return <p className="card">This check doesn't exist or belongs to another account.</p>;
-  if (!ex) return <p className="card muted">Loading…</p>;
-  const against = againstText(ex);
-
+  if (!ex || !judge) return <p className="card muted">Loading…</p>;
+  const sum = summarize(a.reps, judge, again?.camera.problems);
   const units = me?.units ?? "kg";
-  const sel = picked ?? a.breakdownRep ?? 0;
-  const rep = a.reps[sel];
 
+  if (view === "more") return <MoreInfo a={a} ex={ex} units={units} ai={!!me?.ai} />;
+  if (view === "rep") return <RepDetail a={a} ex={ex} clip={clip} index={Number(rep)} />;
+  return (
+    <ResultView a={a} ex={ex} judge={judge} sum={sum} clip={clip} again={again}
+      pinned={(fault) => !!writes?.some((w) => w.kind === "pinned_note" && w.lift === a.lift && !w.undone && w.content === noteText(a, units, ex, fault, !!(me?.ai && a.ai && fault === sum.faults[0])))}
+      sheet={(fault) => <PinCard a={a} ex={ex} units={units} fault={fault} main={fault === sum.faults[0]} />} />
+  );
+}
+
+/** Rep frame ranges and the camera check, recomputed on the phone from the stored landmarks. */
+function useRecomputed(clip: Clip | null | undefined, judge: Judge | null): Recomputed | null {
+  return useMemo(() => {
+    if (!clip || !judge) return null;
+    try { return analyze(clip.run, judge); } catch { return null; }
+  }, [clip, judge]);
+}
+
+const validated = (ex: ExerciseInfo) => ex.source === "expert" && isLift(ex.key) && VALIDATED[ex.key];
+const betaText = (ex: ExerciseInfo) =>
+  ex.source === "expert" ? "Forma's rules for this lift haven't been checked against real clips yet, so treat this result as a guide."
+  : ex.source === "yours" || ex.source === "forma" ? `${judgeLine(ex)} Comparing with a reference hasn't been checked against real clips yet.`
+  : judgeLine(ex);
+
+const noVideoText = () =>
+  installed() ? "No frame: the video for this check isn't on this phone." : "No frame: Forma keeps videos only when you open it from your Home Screen.";
+
+// ---------- The set in five seconds ----------
+
+export type ViewProps = {
+  a: Analysis;
+  ex: ExerciseInfo;
+  judge: Judge;
+  sum: Summary;
+  /** undefined while loading; null when the video isn't on this phone. */
+  clip: Clip | null | undefined;
+  again: Recomputed | null;
+  pinned: (fault: Fault) => boolean;
+  sheet: (fault: Fault) => ReactNode;
+  /** The dev gallery's stand-in for a video: landmarks only, drawn on black. */
+  landmarks?: PoseRun;
+  moreHref?: string;
+};
+
+export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, landmarks, moreHref = `#/result/${a._id}/more` }: ViewProps) {
+  const [index, setIndex] = useState(0);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const fault = sum.faults[index] ?? sum.faults[0];
+  const slides: Slide[] = sum.faults.length
+    ? sum.faults.map((f) => ({ rep: f.rep, finding: f.finding, values: a.reps[f.rep].values }))
+    : [{ rep: sum.rep ?? 0 }];
+  const unchecked = sum.total - sum.checked;
+  const logged = a.linked?.reps ?? null;
+  // Frames only when the recomputed reps line up with the stored ones (rules can change after a check is saved).
+  const framesOk = again && again.reps.length === a.reps.length;
+  const run = clip?.run ?? landmarks;
+
+  return (
+    <section className="result">
+      <div className="result-head">
+        <h2>{ex.title}</h2>
+        {!validated(ex) && (
+          <details className="beta">
+            <summary aria-label="Beta: what this means"><span className="pill">Beta</span></summary>
+            <p>{betaText(ex)}</p>
+          </details>
+        )}
+      </div>
+
+      {framesOk && run
+        ? <FaultFrames video={clip?.video ?? null} run={run} track={again.track} reps={again.reps} judge={judge} slides={slides} index={index} onIndex={setIndex} />
+        : clip === undefined && !landmarks ? <div className="frame-placeholder" aria-hidden />
+        : <p className="muted small">{again && !framesOk ? "No frame: this check was saved by an earlier version of Forma's rules." : noVideoText()}</p>}
+
+      <p className="headline">{fault?.sentence ?? sum.headline}</p>
+      {(fault ? fault.fix : sum.fix) && <p className="fix">{fault ? fault.fix : sum.fix}</p>}
+
+      {(unchecked > 0 && sum.checked > 0) || (logged !== null && logged !== sum.total) ? (
+        <ul className="notes">
+          {unchecked > 0 && sum.checked > 0 && <li>{unchecked} of {sum.total} reps couldn't be checked.</li>}
+          {logged !== null && logged !== sum.total && <li>Forma counted {sum.total} reps, but your Hevy set has {logged}.</li>}
+        </ul>
+      ) : null}
+
+      <div className="actions">
+        {fault && (
+          <button onClick={() => dialog.current?.showModal()}>{pinned(fault) ? "Cue added to Hevy ✓" : "Add cue to Hevy"}</button>
+        )}
+        <a className="button secondary" href={moreHref}>More info</a>
+      </div>
+
+      {fault && (
+        <dialog ref={dialog} className="sheet" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
+          <div className="sheet-body">
+            {sheet(fault)}
+            <button className="secondary" onClick={() => dialog.current?.close()}>Close</button>
+          </div>
+        </dialog>
+      )}
+    </section>
+  );
+}
+
+// ---------- More info ----------
+
+const repReason = (ex: ExerciseInfo, r: Analysis["reps"][number]) => {
+  if (r.status === "pass") return "Looks good";
+  if (r.status === "cant_assess") return r.confidence < MIN_CONFIDENCE ? "Not checked: joints hidden" : "Not checked: part of it wasn't measured";
+  const f = r.findings[0];
+  const text = f.reason === "limit" && !f.metric.startsWith("dev:")
+    ? faultText(ex.profile, f)
+    : wordsOf({ profile: ex.profile, reference: ex.reference }, f, r.values).phrase;
+  return `${capitalize(text)}${r.findings.length > 1 ? ` (+${r.findings.length - 1} more)` : ""}`;
+};
+
+export function MoreInfo({ a, ex, units, ai }: { a: Analysis; ex: ExerciseInfo; units: Units; ai: boolean }) {
+  const { token } = useSession();
+  const remove = useMutation(api.analyses.remove);
   return (
     <>
       <section className="card">
         <h2>{ex.title}</h2>
         <p className="muted">{formatDate(a._creationTime)} · {a.clip} · filmed from the {a.side}</p>
-        <p>
-          {a.breakdownRep !== null
-            ? <>Form broke down at <b>rep {a.breakdownRep + 1}</b> of {a.reps.length}, compared with {against}.</>
-            : a.reps.some((r) => r.status === "pass")
-              ? <>No breakdown in {a.reps.length} reps, compared with {against}.</>
-              : <>Forma couldn't assess any of the {a.reps.length} reps. Check the camera setup.</>}
-        </p>
-
-        {clip ? <Replay lift={a.lift} profile={ex.profile} reference={ex.reference} clip={clip} stored={a.reps} sel={sel} /> : clip === null && (
-          <p className="muted">
-            {installed()
-              ? "The video for this check isn't on this phone."
-              : "Videos are kept only when Forma runs from your Home Screen, because Safari deletes a website's files after 7 days."}
-          </p>
-        )}
-
-        <div className="rep-strip" role="tablist">
-          {a.reps.map((r, i) => (
-            <button key={i} role="tab" aria-selected={i === sel} className={`chip ${r.status} ${i === sel ? "on" : ""}`} onClick={() => setPicked(i)}>
-              {i + 1} {r.status === "pass" ? "✓" : r.status === "fail" ? "✕" : "?"}
-            </button>
-          ))}
-        </div>
-
-        <RepFindings ex={ex} rep={rep} index={sel} reps={a.reps} />
-        <p className="muted">{ex.cantSee}</p>
-        <p className="muted">
-          Concentric time per rep (a fatigue signal, not a fault): {a.reps.map((r) => r.concentricS.toFixed(2)).join(", ")} s
-        </p>
+        <table className="table sets">
+          <thead><tr><th>Rep</th><th>Result</th><th aria-hidden /></tr></thead>
+          <tbody>
+            {a.reps.map((r, i) => (
+              <tr key={i} className={r.status} onClick={() => go(`result/${a._id}/rep/${i}`)}>
+                <td><a href={`#/result/${a._id}/rep/${i}`}>{i + 1}</a></td>
+                <td><span className="mark" aria-hidden>{r.status === "pass" ? "✓" : r.status === "fail" ? "✕" : "?"}</span> {repReason(ex, r)}</td>
+                <td className="chev" aria-hidden>›</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </section>
 
-      {me?.ai && <AiSummary a={a} ex={ex} />}
+      {ai && <AiSummary a={a} ex={ex} />}
 
       <HevyPanel a={a} ex={ex} units={units} />
+
+      <section className="card">
+        <h2>What this camera angle can't see</h2>
+        <p>{ex.cantSee}</p>
+        <h3>Tempo</h3>
+        <p className="muted">Time spent lifting, per rep (a sign of tiredness, not a fault): {a.reps.map((r) => `${r.concentricS.toFixed(1)} s`).join(", ")}</p>
+      </section>
 
       <p className="row">
         <button className="secondary" onClick={async () => { await remove({ sessionToken: token!, id: a._id }); await removeClip(a._id); go(`lift/${a.lift}`); }}>
@@ -80,6 +191,62 @@ export function Result({ id }: { id: string }) {
     </>
   );
 }
+
+// ---------- One rep: the replay player and its numbers ----------
+
+export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInfo; clip: Clip | null | undefined; index: number }) {
+  const rep = a.reps[index];
+  if (!rep) return <p className="card">This rep doesn't exist. <a href={`#/result/${a._id}/more`}>Back to the reps</a></p>;
+  const generic = { reference: ex.reference, values: rep.values };
+  const limitOf = (id: string) => {
+    const m = metricDef(ex.profile, id);
+    if (!m) return id.startsWith("dev:") ? `within ±${Math.round(ex.reference?.angles.find((x) => `dev:${x.id}` === id)?.tolerance ?? 0)}° of your reference` : "";
+    const parts = [m.rule.min !== undefined && `at least ${formatMetric(ex.profile, id, m.rule.min)}`, m.rule.max !== undefined && `at most ${formatMetric(ex.profile, id, m.rule.max)}`, m.rule.drift !== undefined && `within ${formatMetric(ex.profile, id, Math.abs(m.rule.drift)).replace(/^\+/, "")} of the first checked rep`];
+    return parts.filter(Boolean).join(", ");
+  };
+  const label = (id: string) => metricDef(ex.profile, id)?.label ?? (id.startsWith("dev:") ? `${ex.reference?.angles.find((x) => `dev:${x.id}` === id)?.label ?? id.slice(4)} vs your reference` : id);
+  return (
+    <>
+      <section className="card">
+        <h2>Rep {index + 1} of {a.reps.length}</h2>
+        {clip ? <Replay lift={a.lift} profile={ex.profile} reference={ex.reference} clip={clip} stored={a.reps} sel={index} />
+          : clip === null && <p className="muted">{noVideoText()}</p>}
+        <p>
+          <b>{rep.status === "pass" ? "Looks good." : rep.status === "fail" ? `${rep.findings.length} ${rep.findings.length === 1 ? "fault" : "faults"}.` : "Not checked."}</b>{" "}
+          Tracking confidence {Math.round(rep.confidence * 100)}%{rep.confidence < MIN_CONFIDENCE ? `; Forma needs ${Math.round(MIN_CONFIDENCE * 100)}% to judge a rep` : ""}.
+        </p>
+        {rep.findings.length > 0 && (
+          <ul className="findings">
+            {rep.findings.map((f) => {
+              const cue = cueOf(ex.profile, f.metric);
+              const base = f.baselineRep !== null ? a.reps[f.baselineRep] : null;
+              return (
+                <li key={f.metric}>
+                  <b>{capitalize(faultText(ex.profile, f, generic))}</b>
+                  <div className="muted">
+                    {formatMetric(ex.profile, f.metric, f.value)} · {f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(ex.profile, f.metric, f.bound)}
+                    {base && f.baselineRep !== index && <> · rep {f.baselineRep! + 1}: {formatMetric(ex.profile, f.metric, base.values[f.metric]!)}</>}
+                  </div>
+                  {cue && <div>{cue.cue}{cue.accessory ? ` Accessory: ${cue.accessory}.` : ""} Next time: {cue.filming}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <table className="table">
+          <thead><tr><th>Measured</th><th>This rep</th><th>Allowed</th></tr></thead>
+          <tbody>
+            {Object.entries(rep.values).filter(([id]) => !id.startsWith("at:")).map(([id, v]) => (
+              <tr key={id}><td>{label(id)}</td><td>{v === null ? "not measured" : formatMetric(ex.profile, id, v)}</td><td>{limitOf(id)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+    </>
+  );
+}
+
+// ---------- Claude's summary ----------
 
 const againstText = (ex: ExerciseInfo) =>
   ex.source === "expert" ? "Hevy's demo form"
@@ -96,19 +263,19 @@ function factsOf(a: Analysis, ex: ExerciseInfo) {
     const faults = r.findings.map((f) => `${faultText(ex.profile, f, generic(r))} (${formatMetric(ex.profile, f.metric, f.value)}, ${f.reason === "limit" ? "limit" : "allowed up to"} ${formatMetric(ex.profile, f.metric, f.bound)})`).join("; ");
     return `Rep ${i + 1}: ${r.status === "cant_assess" ? "can't assess" : r.status}, tracking confidence ${Math.round(r.confidence * 100)}%, concentric ${r.concentricS.toFixed(2)} s. ${values}${faults ? `. Faults: ${faults}` : ""}`;
   });
-  const cue = a.breakdownRep !== null ? cueOf(ex.profile, a.reps[a.breakdownRep].findings[0].metric) : undefined;
+  const sum = summarize(a.reps, { profile: ex.profile, reference: ex.reference });
   return [
     `Exercise: ${ex.title}. Judged against ${againstText(ex)}. Filmed from the ${a.side}.`,
     `Forma counted ${a.reps.length} reps. ${a.breakdownRep !== null ? `First breakdown: rep ${a.breakdownRep + 1}.` : "No breakdown."}`,
+    `Forma's plain summary: ${sum.headline}${sum.fix ? ` Fix: ${sum.fix}` : ""}`,
     ...reps,
-    cue ? `Forma's rule-based cue for that fault: ${cue.cue}` : "",
     `What this camera view can't see: ${ex.cantSee}`,
   ].join("\n").slice(0, 6000);
 }
 
 function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
   const { token } = useSession();
-  const summarize = useAction(api.ai.summarize);
+  const summarizeAi = useAction(api.ai.summarize);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   return (
@@ -117,7 +284,7 @@ function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
       {a.ai ? (
         <>
           <p>{a.ai.summary}</p>
-          <p className="muted">Written by Claude (Anthropic's AI) from the results above. It can be wrong; the measurements are what count.</p>
+          <p className="muted">Written by Claude (Anthropic's AI) from these results. It can be wrong; the measurements are what count.</p>
         </>
       ) : (
         <>
@@ -125,7 +292,7 @@ function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
           <button disabled={busy} onClick={async () => {
             setBusy(true);
             setError(undefined);
-            try { await summarize({ sessionToken: token!, analysisId: a._id, facts: factsOf(a, ex) }); }
+            try { await summarizeAi({ sessionToken: token!, analysisId: a._id, facts: factsOf(a, ex) }); }
             catch (e) { setError(message(e)); }
             finally { setBusy(false); }
           }}>{busy ? "Writing…" : "Summarize with Claude"}</button>
@@ -136,42 +303,6 @@ function AiSummary({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
   );
 }
 
-function RepFindings({ ex, rep, index, reps }: { ex: ExerciseInfo; rep: Analysis["reps"][number]; index: number; reps: Analysis["reps"] }) {
-  const lift = ex.key;
-  const generic = { reference: ex.reference, values: rep.values };
-  const conf = `${Math.round(rep.confidence * 100)}%`;
-  if (rep.status === "cant_assess")
-    return (
-      <p>
-        <b>Rep {index + 1}: can't assess.</b>{" "}
-        {rep.confidence < MIN_CONFIDENCE
-          ? `The joints Forma needs were tracked in ${conf} of its frames; it needs ${Math.round(MIN_CONFIDENCE * 100)}%.`
-          : "One of the measurements couldn't be taken on this rep."}
-      </p>
-    );
-  if (rep.status === "pass") return <p><b>Rep {index + 1}:</b> within {ex.source === "expert" ? "Hevy's demo range" : ex.source === "pattern" ? "Forma's standard ranges" : ex.source === "ai" ? "the drafted rules' ranges" : "the reference's range"} on every measured point. Tracking confidence {conf}.</p>;
-  return (
-    <ul className="findings">
-      {rep.findings.map((f) => {
-        const cue = cueOf(ex.profile, f.metric);
-        const baseRep = f.baselineRep !== null ? reps[f.baselineRep] : null;
-        return (
-          <li key={f.metric}>
-            <b>{capitalize(faultText(ex.profile, f, generic))}</b>
-            <div>
-              Rep {index + 1}: {formatMetric(ex.profile, f.metric, f.value)} ·{" "}
-              {f.metric.startsWith("dev:") ? `allowed ±${Math.round(Math.abs(f.bound))}°` : <>{f.reason === "limit" ? "limit" : "allowed up to"} {formatMetric(ex.profile, f.metric, f.bound)}</>}
-              {baseRep && f.baselineRep !== index && <> · rep {f.baselineRep! + 1}: {formatMetric(ex.profile, f.metric, baseRep.values[f.metric]!)}</>}
-              {" "}· confidence {conf}
-            </div>
-            {cue && <div>Cue: {cue.cue} Accessory: {cue.accessory}. Next time: {cue.filming}</div>}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
 // ---------- Hevy panel ----------
 
 function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units }) {
@@ -179,7 +310,7 @@ function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Uni
   const unlink = useMutation(api.analyses.unlink);
   const [picking, setPicking] = useState(false);
   const l = a.linked;
-  const finding = a.breakdownRep !== null ? a.reps[a.breakdownRep].findings[0] : null;
+  const main = summarize(a.reps, { profile: ex.profile, reference: ex.reference }).faults[0];
 
   return (
     <section className="card">
@@ -203,8 +334,7 @@ function HevyPanel({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Uni
         <SetPicker a={a} units={units} onDone={() => setPicking(false)} />
       ) : null}
 
-      {finding && <PinCard a={a} ex={ex} units={units} />}
-      {finding && cueOf(ex.profile, finding.metric)?.accessory && <RoutineCard a={a} ex={ex} />}
+      {main && cueOf(ex.profile, main.finding.metric)?.accessory && <RoutineCard a={a} ex={ex} fault={main} />}
     </section>
   );
 }
@@ -284,25 +414,25 @@ function SetPicker({ a, units, onDone }: { a: Analysis; units: Units; onDone: ()
 
 // ---------- Approval cards: show exactly what gets written, then write only on "Add to Hevy" ----------
 
-export function noteText(a: Analysis, units: Units, ex: ExerciseInfo, useAi = false) {
-  const f = a.reps[a.breakdownRep!].findings[0];
-  const cue = cueOf(ex.profile, f.metric);
+/** The pinned note: the fault's sentence and its fix, as on the result screen. Claude's note when AI wrote one for the main fault. */
+export function noteText(a: Analysis, units: Units, ex: ExerciseInfo, fault: Fault, useAi = false) {
   const l = a.linked;
   const set = l && l.weightKg !== null && l.reps !== null ? ` at ${formatWeight(l.weightKg, units)} × ${l.reps}` : "";
   const when = formatDate(l ? l.workoutStart : a._creationTime);
   if (useAi && a.ai) return `Forma check ${when}${set}: ${a.ai.note}`.slice(0, NOTE_MAX);
-  return `Forma check ${when}: ${capitalize(faultText(ex.profile, f, { reference: ex.reference, values: a.reps[a.breakdownRep!].values }))} from rep ${a.breakdownRep! + 1} of ${a.reps.length}${set}. ${cue ? `Cue: ${cue.cue}` : ex.source === "yours" ? "Compared with your reference." : "Compared with Forma's reference."}`.slice(0, NOTE_MAX);
+  const fix = fault.fix ?? (ex.source === "yours" ? "Compared with your reference." : "Compared with Forma's reference.");
+  return `Forma check ${when}${set}: ${fault.sentence} ${fix}`.slice(0, NOTE_MAX);
 }
 
-function PinCard({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units }) {
+function PinCard({ a, ex, units, fault, main }: { a: Analysis; ex: ExerciseInfo; units: Units; fault: Fault; main: boolean }) {
   const { token, me } = useSession();
   const writes = useQuery(api.writes.list, token ? { sessionToken: token } : "skip");
   const pin = useAction(api.hevy.pinNote);
   const undo = useAction(api.hevy.undo);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const byClaude = !!(me?.ai && a.ai);
-  const text = noteText(a, units, ex, byClaude);
+  const byClaude = !!(main && me?.ai && a.ai);
+  const text = noteText(a, units, ex, fault, byClaude);
   // State comes from Forma's write log, so it survives closing the app.
   const active = writes?.find((w) => w.kind === "pinned_note" && w.lift === a.lift && !w.undone);
   const pinned = active?.content === text;
@@ -338,14 +468,13 @@ function PinCard({ a, ex, units }: { a: Analysis; ex: ExerciseInfo; units: Units
   );
 }
 
-function RoutineCard({ a, ex }: { a: Analysis; ex: ExerciseInfo }) {
+function RoutineCard({ a, ex, fault }: { a: Analysis; ex: ExerciseInfo; fault: Fault }) {
   const { token } = useSession();
   const create = useAction(api.hevy.createRoutine);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const f = a.reps[a.breakdownRep!].findings[0];
-  const cue = cueOf(ex.profile, f.metric)!;
+  const cue = cueOf(ex.profile, fault.finding.metric)!;
   const title = `Forma · ${ex.title.replace(/ \(.*\)$/, "")}: ${cue.fault}`.slice(0, 100);
 
   return (
