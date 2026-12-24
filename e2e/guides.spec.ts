@@ -12,8 +12,11 @@ const KNOWN: Record<string, string> = {
   "bench-press-barbell": "the near plate hides the wrists at lockout, so MediaPipe's guess reads lockout 164° and bar path 0.32 (true: 178°, 0.01)",
 };
 
+// About 20 s of MediaPipe per guide: by default the three pilot guides; GUIDES_MEDIAPIPE=all checks every one.
+const PILOT = ["squat-barbell", "bench-press-barbell", "bicep-curl-dumbbell"];
 const guides = readdirSync("guides/landmarks").filter((f) => f.endsWith(".json"))
-  .map((f) => ({ slug: f.slice(0, -5), title: (JSON.parse(readFileSync(`guides/landmarks/${f}`, "utf8")) as { title: string }).title }));
+  .map((f) => ({ slug: f.slice(0, -5), title: (JSON.parse(readFileSync(`guides/landmarks/${f}`, "utf8")) as { title: string }).title }))
+  .filter((g) => process.env.GUIDES_MEDIAPIPE === "all" || PILOT.includes(g.slug));
 
 for (const { slug, title } of guides) {
   test(`${title}: MediaPipe tracks the mannequin and Forma passes it`, async ({ page, browserName }) => {
