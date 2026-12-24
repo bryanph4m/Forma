@@ -20,7 +20,12 @@ const guides = readdirSync(DIR).filter((f) => f.endsWith(".json")).map((f) => JS
 const KNOWN: Record<string, string> = {
   "scapular-pull-ups": "with straight arms the shoulder joints barely move (about 2 cm), below the rise the pattern needs and below what its rep detection can see",
   "leg-press-machine": "on a 45° sled the knee's height peaks halfway through the press, so a knee-height signal counts each rep twice",
+  "single-leg-press-machine": "the same 45° sled as the leg press: the knee's height peaks halfway through the press, so reps are miscounted",
+  "bicep-curl-suspension": "the upper arms point up at the anchor, so the wrist is highest halfway through the curl (forearm vertical) and the wrist-height signal counts each rep twice",
 };
+
+// Loops that hold more than one rep.
+const REPS_PER_LOOP: Record<string, number> = { "walking-lunge": 2, "walking-lunge-dumbbell": 2, "walking-lunge-sandbag": 2 };
 
 const judgeFor = (title: string) => {
   const lift = LIFTS.find((l) => LIFT_TITLES[l] === title);
@@ -41,7 +46,8 @@ describe("guide mannequins pass Forma's own rules", () => {
       const frames = [...g.frames, ...g.frames, ...g.frames].filter((_, i) => i % step === 0);
       const a = analyze({ ...g, fps: g.fps / step, frames }, { profile, reference: null });
       expect(a.camera.problems).toEqual([]);
-      const want = profile!.hold ? 1 : 3; // a hold is one long "rep": three loops are one unbroken hold
+      // a hold is one long "rep": three loops are one unbroken hold; a walking lunge's loop is two strides (left, right)
+      const want = profile!.hold ? 1 : 3 * (REPS_PER_LOOP[g.clip] ?? 1);
       expect(a.reps).toHaveLength(want);
       const failed = a.stored.flatMap((r, i) => r.findings.map((f) => `rep ${i + 1}: ${f.metric} ${f.value.toFixed(2)} (${f.reason} ${f.bound.toFixed(2)})`));
       expect(failed).toEqual([]);

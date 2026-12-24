@@ -426,7 +426,8 @@ def render(slug, guide, move, phases, frames_only=None, out_dir=None, check_only
                 c.name = f"Cable{j}"
                 kind = cable[3] if len(cable) > 3 else "band" if len(cable) > 2 else "cable"
                 c.data.materials.append({"cable": cable_mat, "band": material("Band", (0.02, 0.07, 0.16), rough=0.6),
-                                         "frame": material("Frame", (0.035, 0.035, 0.04), rough=0.45, metal=0.6)}[kind])
+                                         "frame": material("Frame", (0.035, 0.035, 0.04), rough=0.45, metal=0.6),
+                                         "strap": material("Strap", (0.03, 0.03, 0.035), rough=0.75)}[kind])
                 cables.append(c)
             c = cables[j]
             c.matrix_world = rod_matrix(a, b, cable[2] if len(cable) > 2 else 0.004)
@@ -437,7 +438,7 @@ def render(slug, guide, move, phases, frames_only=None, out_dir=None, check_only
     os.makedirs(os.path.join(ROOT, "guides", "landmarks"), exist_ok=True)
     with open(os.path.join(ROOT, "guides", "landmarks", f"{slug}.json"), "w") as f:
         json.dump({"clip": slug, "title": guide["title"], "fps": FPS, "width": SIZE, "height": SIZE, "model": "lite", "delegate": "CPU",
-                   "ms": 0, "people": 1, "frames": frames33}, f, separators=(",", ":"))
+                   "ms": 0, "people": 1, "frameM": guide["cam"]["height"], "frames": frames33}, f, separators=(",", ":"))
     if check_only:
         return
     out = out_dir or os.path.join(ROOT, "public", "guides")

@@ -106,6 +106,110 @@ def dumbbell(name="Dumbbell", head=0.055):
     return join(name, parts)
 
 
+def ez_bar(name="EZ"):
+    """An EZ curl bar along X: the shaft zig-zags where the hands go (an angled grip), one small plate a side."""
+    pts = [(-0.36, 0, 0), (-0.21, 0, 0), (-0.15, 0.03, 0), (-0.09, 0, 0), (0.09, 0, 0), (0.15, 0.03, 0), (0.21, 0, 0), (0.36, 0, 0)]
+    parts = [rod(a, b, 0.014, steel()) for a, b in zip(pts, pts[1:])]
+    parts += [sphere(0.0145, p, steel()) for p in pts[1:-1]]
+    for s in (-1, 1):
+        parts.append(cyl(0.025, 0.22, steel(), at=(s * 0.47, 0, 0)))
+        parts.append(cyl(0.032, 0.03, steel(), at=(s * 0.37, 0, 0)))
+        parts.append(cyl(0.13, 0.04, rubber(), at=(s * 0.41, 0, 0), verts=64))
+    return join(name, parts)
+
+
+def hex_dumbbell(name="Dumbbell", head=0.06):
+    """A dumbbell with six-sided heads (a hex dumbbell), handle along X."""
+    parts = [cyl(0.016, 0.15, steel())]
+    for s in (-1, 1):
+        parts.append(cyl(head, 0.075, rubber(), at=(s * 0.112, 0, 0), verts=6))
+    return join(name, parts)
+
+
+def decline_bench(pelvis, angle, back=0.115):
+    """A decline bench under a body lying head-down `angle` radians with its pelvis at `pelvis` (spine `back` m above the
+    pad), with a padded roller over the ankles at the high end."""
+    p = Vector(pelvis)
+    along = Vector((0, math.cos(angle), -math.sin(angle)))  # toward the head, downhill
+    normal = Vector((0, math.sin(angle), math.cos(angle)))
+    c = p + along * 0.30 - normal * (back + 0.035)
+    parts = [box((0.28, 1.30, 0.07), tuple(c), pad(), 0.025, tilt=("X", -angle))]
+    for d in (-0.45, 0.52):
+        q = c + along * d - normal * 0.04
+        parts.append(box((0.06, 0.06, q.z), (0, q.y, q.z / 2), steel()))
+        parts.append(box((0.42, 0.06, 0.04), (0, q.y, 0.02), steel()))
+    knee = p - along * 0.62
+    parts.append(cyl(0.05, 0.42, pad(), at=(0, knee.y - 0.05, 0.42)))
+    parts.append(box((0.05, 0.05, 0.42), (0, knee.y - 0.05, 0.21), steel()))
+    parts.append(rod((0, knee.y - 0.05, 0.30), (0, c.y - along.y * 0.45, 0.30), 0.02, steel()))
+    return join("Bench", parts)
+
+
+def trap_bar(name="Trap"):
+    """A trap (hex) bar centred on the origin: a hexagonal frame around the lifter, handles along Y at x = ±0.29, sleeves
+    along X with one plate a side."""
+    r = 0.42
+    pts = [(r * math.cos(math.radians(a)), 0.8 * r * math.sin(math.radians(a)), 0) for a in range(0, 360, 60)]
+    parts = [rod(a, b, 0.016, steel()) for a, b in zip(pts, pts[1:] + pts[:1])]
+    parts += [sphere(0.017, p, steel()) for p in pts]
+    for s in (-1, 1):
+        parts.append(cyl(0.017, 0.22, steel(), axis="Y", at=(s * 0.29, 0, 0)))
+        parts.append(rod((s * 0.29, -0.11, 0), (s * 0.21, -0.29, 0), 0.016, steel()))
+        parts.append(rod((s * 0.29, 0.11, 0), (s * 0.21, 0.29, 0), 0.016, steel()))
+        parts.append(cyl(0.025, 0.32, steel(), at=(s * 0.60, 0, 0)))
+        parts.append(cyl(0.225, 0.06, rubber(), at=(s * 0.56, 0, 0), verts=64))
+    return join(name, parts)
+
+
+def rack(pin_z, y=0.0, half=0.62):
+    """A power rack's front uprights at x = ±half with safety pins at `pin_z` running front to back."""
+    parts = []
+    for s in (-1, 1):
+        for dy in (-0.30, 0.45):
+            parts.append(box((0.07, 0.07, 2.2), (s * half, y + dy, 1.1), frame()))
+        parts.append(cyl(0.016, 0.85, steel(), axis="Y", at=(s * (half - 0.02), y + 0.07, pin_z)))
+        parts.append(box((0.09, 0.95, 0.05), (s * half, y + 0.07, 0.025), frame()))
+    return join("Rack", parts)
+
+
+def ring(name="Ring"):
+    """A gymnastics ring in the YZ plane (seen face-on from the side), its bottom grip at the origin."""
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.09, minor_radius=0.014, major_segments=48, minor_segments=12,
+                                     location=(0, 0, 0.09), rotation=(0, math.pi / 2, 0))
+    o = bpy.context.object
+    o.name = name
+    return _done(o, wood())
+
+
+def assist_frame(knee_y, height, half=0.40):
+    """The static part of an assisted pull-up/dip machine: two uprights beside the kneeling pad's track."""
+    parts = []
+    for s in (-1, 1):
+        parts.append(box((0.07, 0.07, height), (s * half, knee_y + 0.25, height / 2), frame()))
+        parts.append(box((0.09, 0.6, 0.05), (s * half, knee_y + 0.25, 0.025), frame()))
+    parts += stack_parts(0, knee_y + 0.55, min(height, 1.9))
+    return join("Assist", parts)
+
+
+def landmine_bar(name="Landmine", length=2.0, plate_d=0.40):
+    """A barbell along +X from its pivot (the origin), loaded only at the far end."""
+    return join(name, [cyl(0.014, length - 0.35, steel(), at=((length - 0.35) / 2, 0, 0)),
+                       cyl(0.025, 0.40, steel(), at=(length - 0.20, 0, 0)),
+                       cyl(0.032, 0.03, steel(), at=(length - 0.42, 0, 0)),
+                       cyl(plate_d / 2, 0.06, rubber(), at=(length - 0.36, 0, 0), verts=64)])
+
+
+def landmine_base(at=(0, 0, 0)):
+    x, y, z = at
+    return join("Pivot", [box((0.30, 0.30, 0.04), (x, y, 0.02), frame()), cyl(0.04, 0.12, steel(), axis="Z", at=(x, y, 0.08))])
+
+
+def sandbag(name="Sandbag"):
+    """A canvas sandbag: a soft cylinder along X with rounded ends, centred on the origin."""
+    canvas = material("Canvas", (0.16, 0.15, 0.10), rough=0.9)
+    return join(name, [cyl(0.13, 0.42, canvas, verts=40)] + [sphere(0.13, (s * 0.21, 0, 0), canvas) for s in (-1, 1)])
+
+
 def kettlebell(name="Kettlebell"):
     """Bell below the origin, handle (along X) through it."""
     parts = [sphere(0.1, (0, 0, -0.14), rubber()), cyl(0.014, 0.14, steel())]
@@ -120,9 +224,12 @@ def plate(diameter=0.45, name="Plate"):
 
 
 def handle(kind="d", name="Handle"):
-    """A cable attachment centred on the origin: "d" a D-handle (grip along X), "bar" a short straight bar, "rope"."""
+    """A cable attachment centred on the origin: "d" a D-handle (grip along X), "bar" a short straight bar, "v" a V-bar,
+    "rope"."""
     if kind == "bar":
         parts = [cyl(0.014, 0.5, steel())]
+    elif kind == "v":  # a V-bar: two short grips sloping down and out from the cable's hook
+        parts = [rod((-0.07, 0, -0.04), (0, 0, 0.05), 0.014, steel()), rod((0.07, 0, -0.04), (0, 0, 0.05), 0.014, steel())]
     elif kind == "rope":
         parts = [rod((-0.15, 0, -0.18), (0, 0, 0), 0.015, rubber()), rod((0.15, 0, -0.18), (0, 0, 0), 0.015, rubber())]
     else:
@@ -141,10 +248,12 @@ def bench(top=0.44, length=1.2, y0=0.0, incline=0.0):
         back = length - seat
         c, s = math.cos(incline), math.sin(incline)
         parts.append(box((0.28, back, 0.07), (0, y0 + seat + c * back / 2, top - 0.035 + s * back / 2), pad(), 0.025, tilt=("X", incline)))
-        parts.append(rod((0, y0 + seat, top - 0.07), (0, y0 + seat + c * back * 0.6, 0.02), 0.03, frame()))
+        foot = y0 + seat + c * back * 0.6
+        parts.append(rod((0, y0 + seat, top - 0.07), (0, foot, 0.02), 0.03, frame()))
+        parts.append(box((0.42, 0.06, 0.04), (0, foot, 0.02), steel()))
     else:
         parts.append(box((0.28, length, 0.07), (0, y0 + length / 2, top - 0.035), pad(), 0.025))
-    for y in (y0 + 0.12, y0 + length - 0.12):
+    for y in (y0 + 0.12,) if incline else (y0 + 0.12, y0 + length - 0.12):
         parts.append(box((0.06, 0.06, top - 0.07), (0, y, (top - 0.07) / 2), steel()))
         parts.append(box((0.42, 0.06, 0.04), (0, y, 0.02), steel()))
     return join("Bench", parts)
@@ -173,6 +282,27 @@ def dip_station(height=1.15, half=0.27, length=0.9):
 
 def step_box(height=0.45, at=(0, -0.45, 0), size=(0.6, 0.45)):
     return box((size[0], size[1], height), (at[0], at[1], height / 2), wood(), 0.01)
+
+
+def smith(bar_y=0.0, half=0.62, height=2.3, name="Smith"):
+    """A Smith machine: guide rods at x = ±half through the bar's line, posts and a top beam behind them (+Y)."""
+    parts = [box((2 * half + 0.36, 0.08, 0.08), (0, bar_y + 0.35, height), frame())]
+    for s in (-1, 1):
+        parts.append(cyl(0.018, height, steel(), axis="Z", at=(s * half, bar_y, height / 2)))
+        parts.append(box((0.08, 0.08, height + 0.04), (s * (half + 0.14), bar_y + 0.35, (height + 0.04) / 2), frame()))
+        parts.append(box((0.10, 0.9, 0.05), (s * (half + 0.14), bar_y + 0.1, 0.025), frame()))
+        parts.append(box((0.30, 0.40, 0.06), (s * (half + 0.03), bar_y + 0.17, height), frame()))
+    return join(name, parts)
+
+
+def platforms(height=0.25, half=0.22, rail=None):
+    """Two raised foot platforms either side of the middle (a belt squat), and a hand rail (y, z) in front."""
+    parts = [box((0.34, 0.5, height), (s * half, 0.0, height / 2), frame(), 0.01) for s in (-1, 1)]
+    if rail:
+        y, z = rail
+        parts.append(cyl(0.018, 0.8, steel(), at=(0, y, z)))
+        parts += [box((0.06, 0.06, z), (s * 0.40, y, z / 2), frame()) for s in (-1, 1)]
+    return join("Platforms", parts)
 
 
 def wall(y=0.12, height=2.4, width=2.4):
