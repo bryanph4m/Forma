@@ -23,6 +23,9 @@ type Case = { id: string; titles: string[]; metric: string; front?: boolean; pos
 const CASES: Case[] = [
   { id: "legPress", titles: ["Leg Press (Machine)", "Leg Press Horizontal (Machine)"], metric: "depth",
     pose: (s, f) => side({ hip: { x: 0.6, y: 0.35 }, torso: -35, thigh: mix(105, f ? 140 : 160, s), shin: mix(115, f ? 80 : 65, s), upperArm: 20, forearm: 60 }) },
+  // a 45° sled: the knee is highest halfway through the press, so its height rises and falls twice a rep
+  { id: "legPress", titles: ["Leg Press (Machine)", "Single Leg Press (Machine)"], metric: "depth",
+    pose: (s, f) => side({ hip: { x: 0.6, y: 0.25 }, torso: -35, thigh: mix(125, f ? 170 : 195, s), shin: mix(145, f ? 105 : 90, s), upperArm: 20, forearm: 60 }) },
   { id: "calfPress", titles: ["Calf Press (Machine)", "Calf Extension (Machine)"], metric: "range",
     pose: (s, f) => side({ hip: { x: 0.5, y: 0.3 }, torso: -35, thigh: 125, shin: 135, upperArm: 20, forearm: 60, plantar: mix(0, f ? 14 : 35, s) }) },
   { id: "facePull", titles: ["Face Pull"], metric: "elbowsHigh",
@@ -106,6 +109,9 @@ const CASES: Case[] = [
       const knee = add(hip, { x: 0.22 * Math.sin((mix(-90, f ? -45 : 40, s) * Math.PI) / 180), y: -0.22 * Math.cos((mix(-90, f ? -45 : 40, s) * Math.PI) / 180) });
       return joints({ shoulder, hip, knee, ankle: add(knee, { x: -0.22, y: -0.02 }), elbow: { x: 0.75, y: 0.165 }, wrist: { x: 0.75, y: 0.02 } });
     } },
+  { id: "curlSuspension", titles: ["Bicep Curl (Suspension)"], metric: "top",
+    // hands on the straps in front, elbows up at shoulder height; the forearm swings past vertical, so the wrist is highest mid-curl
+    pose: (s, f) => side({ ...STAND, torso: mix(-30, -20, s), upperArm: 95, forearm: mix(115, f ? 195 : 235, s) }) },
   { id: "scapPull", titles: ["Scapular Pull Ups"], metric: "arms",
     pose: (s, f) => {
       const shoulder = { x: 0.5, y: mix(0.6, 0.63, s) }, wrist = { x: 0.5, y: 0.9 }, hip = { x: 0.5, y: shoulder.y - 0.3 };

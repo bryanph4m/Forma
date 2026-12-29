@@ -44,7 +44,7 @@ const SIDE_CANT_SEE = "This side view can't see movement toward or away from the
 const FRONT_CANT_SEE = "This front view can't see movement toward or away from the camera, such as leaning forward or the path of the weight.";
 
 function pattern(id: string, name: string, view: View, signal: Signal, metrics: MetricDef[], o: { setup?: string; cantSee?: string } = {}): Pattern {
-  const needs = [...new Set<PointRef>([...(signal.span ?? [signal.point]), ...metrics.flatMap((m) => measurePoints(m.measure))])];
+  const needs = [...new Set<PointRef>([...(signal.span ?? signal.angle ?? [signal.point]), ...metrics.flatMap((m) => measurePoints(m.measure))])];
   return {
     id, name, view, metrics, needs, hevyTitle: "",
     signal: { ...signal, adaptive: true },
@@ -131,6 +131,12 @@ export const PATTERNS: Pattern[] = [
     rule("top", "Elbow angle at the top", ELBOW, atTurn, { max: 75, drift: 15 }, ["Didn't curl all the way up", "you don't curl all the way up", "you stop lower at the top"], "Curl until your forearm is close to your upper arm.", sideOn),
     rule("bottom", "Elbow angle at the bottom", ELBOW, atStart, { min: 140, drift: -10 }, ["Didn't lower all the way", "you don't lower all the way", "your arms stay more bent at the bottom"], "Lower until your arm is nearly straight.", sideOn),
   ]),
+  pattern("curlSuspension", "suspension curl", "side", { point: "wrist", angle: ["shoulder", "elbow", "wrist"], axis: "y", startsAt: "top" }, [
+    rule("top", "Elbow angle at the top", ELBOW, atTurn, { max: 75, drift: 15 }, ["Didn't curl all the way up", "you don't curl all the way up", "you stop lower at the top"], "Curl until your hands are close to your forehead.", sideOn),
+    rule("bottom", "Elbow angle at the bottom", ELBOW, atStart, { min: 140, drift: -10 }, ["Didn't lower all the way", "you don't lower all the way", "your arms stay more bent at the bottom"], "Lower until your arms are nearly straight.", sideOn),
+    rule("elbowDrift", "Upper-arm movement", SHOULDER, repRange, { max: 30, drift: 10 }, ["Elbows dropped", "your elbows drop as you curl", "your elbows move more"], "Keep your elbows up at shoulder height.", sideOn),
+    rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Hips sagged or piked", "your hips sag or pike", "your body line bends more"], "Brace so your body stays in one straight line.", "Keep your whole body and the straps in frame."),
+  ]),
   pattern("tricepsPushdown", "triceps pushdown", "side", { point: "wrist", axis: "y", startsAt: "top" }, [
     rule("lockout", "Elbow angle at the bottom", ELBOW, atTurn, { min: 155, drift: -10 }, ["Didn't straighten the arms", "you don't fully straighten your arms", "your arms straighten less"], "Push down until your elbows lock out.", sideOn),
     rule("elbowDrift", "Upper-arm movement", SHOULDER, repRange, { max: 25, drift: 10 }, ["Elbows moved", "your elbows move", "your elbows move more"], "Keep your elbows pinned at your sides.", sideOn),
@@ -199,7 +205,7 @@ export const PATTERNS: Pattern[] = [
   ]),
 
   // ---------- Group B (Dec 22): new patterns, lenient drafts for Bryan's review ----------
-  pattern("legPress", "leg press", "side", { point: "knee", axis: "y", startsAt: "bottom" }, [
+  pattern("legPress", "leg press", "side", { point: "ankle", angle: ["hip", "knee", "ankle"], axis: "y", startsAt: "top" }, [
     rule("depth", "Knee angle at the bottom", KNEE, atTurn, { max: 100, drift: 15 }, ["Didn't lower far enough", "you don't lower the sled far enough", "your knees bend less at the bottom"], "Lower until your knees bend to about a right angle.", MACHINE),
     rule("lockout", "Knee angle at the top", KNEE, atEnd, { min: 150, drift: -10 }, ["Didn't press all the way", "you don't press all the way out", "your legs straighten less at the top"], "Press until your legs are nearly straight.", MACHINE),
   ], { setup: MACHINE, cantSee: "This side view can't see your knees caving in, or your lower back peeling off the pad." }),
@@ -327,9 +333,9 @@ export const PATTERNS: Pattern[] = [
     rule("tuck", "Hip angle at full tuck", HIP, atTurn, { max: 100, drift: 15 }, ["Short tuck", "you don't pull your knees in far enough", "your knees come in less"], "Pull your knees all the way in under your chest.", LYING),
     rule("bodyLine", "Hip angle at the start", HIP, atStart, { min: 150, drift: -10 }, ["Hips sagged", "your hips sag between reps", "your hips sag more"], "Return to a straight plank between reps.", LYING),
   ], { setup: LYING }),
-  pattern("scapPull", "scapular pull-up", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
+  pattern("scapPull", "scapular pull-up", "side", { point: "hip", axis: "y", startsAt: "bottom" }, [
     rule("arms", "Most bent elbow angle", ELBOW, repMin, { min: 150, drift: -10 }, ["Bent the arms", "you bend your elbows", "you bend your elbows more"], "Keep your arms straight; only your shoulder blades move.", HANGING),
-    rule("rise", "Shoulder rise", { kind: "y", point: "shoulder", scale: "torso" }, riseMax("rep"), { min: 0.05, drift: -0.03 }, ["Barely moved", "you barely move your shoulders", "your shoulders move less"], "Pull your shoulder blades down to lift your body.", HANGING, "torsos"),
+    rule("rise", "Body rise", { kind: "y", point: "hip", scale: "torso" }, riseMax("rep"), { min: 0.08, drift: -0.05 }, ["Barely moved", "you barely lift your body", "your body rises less"], "Pull your shoulder blades down to lift your body.", HANGING, "torsos"),
   ], { setup: HANGING }),
   pattern("plankPushUp", "plank up-down", "side", { point: "shoulder", axis: "y", startsAt: "bottom" }, [
     rule("bodyLine", "Lowest hip angle", HIP, repMin, { min: 150, drift: -10 }, ["Hips sagged or piked", "your hips sag or pike", "your body line bends more"], "Brace so your body stays in one straight line.", LYING),
@@ -594,6 +600,7 @@ export function classify(title: string): string | null {
   if (has(/lying leg curl/)) return "legCurlLying";
   if (has(/leg curl/) && !has(/standing/)) return "legCurlSeated"; // standing curls start from the other end, one leg at a time
   if (has(/preacher|spider|concentration/) && has(/curl/)) return "curlSupported";
+  if (has(/curl/) && has(/suspension/)) return "curlSuspension"; // the hands stay up at the straps and the body moves
   if (has(/curl/) && !has(/wrist|nordic|leg|drag|overhead/)) return "curl"; // drag curls move the elbows back on purpose; overhead curls face the side view end-on
   if (has(/push ?down|press ?down/)) return "tricepsPushdown";
   if (has(/skull|triceps? extension|overhead extension|french press|jm press/)) return "tricepsOverhead";

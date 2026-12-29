@@ -51,7 +51,7 @@ test("Dec 22 fixes: titles that were judged by the wrong rules", () => {
     ["Single Leg Romanian Deadlift (Barbell)", "hingeTopSingle"], ["Single Leg Romanian Deadlift (Dumbbell)", "hingeTopSingle"],
     ["Bent Over Row (Smith Machine)", "rowBent"], ["Chest Press (Band)", "pressSeated"],
     // Look-alikes that must keep their pattern
-    ["Bicep Curl (Suspension)", "curl"], ["Chest Fly (Suspension)", "flyStanding"], ["Seated Row (Machine)", "rowSeated"], ["Chest Dip", "dip"],
+    ["Bicep Curl (Suspension)", "curlSuspension"], ["Chest Fly (Suspension)", "flyStanding"], ["Seated Row (Machine)", "rowSeated"], ["Chest Dip", "dip"],
     ["Hanging Leg Raise", "legRaise"], ["Lunge (Dumbbell)", "lunge"], ["Seated Leg Curl (Machine)", "legCurlSeated"], ["Hip Thrust (Barbell)", "hipThrust"],
     ["Romanian Deadlift (Barbell)", "hingeTop"], ["Kettlebell Swing", "hingeTop"], ["Deadlift (Barbell)", "hingeFloor"], ["Hammer Curl (Dumbbell)", "curl"],
     ["Single Arm Curl (Cable)", "curl"], ["Chest Press (Machine)", "pressSeated"], ["Clap Push Ups", "pushUp"], ["Hanging Knee Raise", "kneeRaise"],

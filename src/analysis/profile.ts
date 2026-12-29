@@ -62,6 +62,11 @@ export type Signal = {
   adaptive?: boolean;
   /** Instead of one point: the horizontal gap between two (e.g. the wrists in a fly), whichever side faces the camera. */
   span?: [PointRef, PointRef];
+  /**
+   * Instead of one point: the angle at the middle joint (hip-knee-ankle, shoulder-elbow-wrist), for moves where no
+   * joint's height rises once and falls once per rep. "top" is the limb at its straightest.
+   */
+  angle?: [PointRef, PointRef, PointRef];
 };
 
 export type Profile = {
@@ -231,6 +236,7 @@ export const rulesOf = (p: Profile): Rule[] => p.metrics.map((m) => ({ metric: m
 /** The profile's rep signal, frame by frame. */
 function signalOf(t: Track, s: Signal) {
   return t.pts.hip.map((_, i) => {
+    if (s.angle) return measureAt(t, { kind: "angle", a: s.angle[0], b: s.angle[1], c: s.angle[2] }, i);
     if (!s.span) return point(t, s.point, i)?.[s.axis] ?? null;
     const a = point(t, s.span[0], i), b = point(t, s.span[1], i);
     return a && b ? Math.abs(a.x - b.x) : null;
@@ -243,6 +249,8 @@ const spread = (xs: (number | null)[]) => {
 
 /** A smaller signal than this (in torso lengths) is a still limb's jitter, not reps (adaptive signals only). */
 export const MIN_SIGNAL_TORSOS = 0.06;
+/** The same floor for an angle signal, in degrees. */
+export const MIN_SIGNAL_DEG = 20;
 
 /** In position for a hold: every condition passes. `what` names the hold in sentences ("a straight plank"). */
 export type Hold = { what: string; enter: { measure: Measure; min?: number; max?: number }[] };
@@ -287,7 +295,7 @@ export function profileReps(t: Track, p: Profile): Rep[] {
   let minProminence = MIN_PROMINENCE_SHINS * t.lengths.shin;
   if (s.adaptive) {
     const { range } = spread(sig);
-    minProminence = range >= MIN_SIGNAL_TORSOS * t.lengths.torso ? 0.4 * range : Infinity;
+    minProminence = range >= (s.angle ? MIN_SIGNAL_DEG : MIN_SIGNAL_TORSOS * t.lengths.torso) ? 0.4 * range : Infinity;
   }
   return segmentReps(sig, t.fps, { minProminence, startsAt: s.startsAt });
 }
