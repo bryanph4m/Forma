@@ -2,10 +2,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // runPose against a stand-in video element, canvas, fetch and MediaPipe: every way iOS has left it stuck at 0%.
 
+const setOptions = vi.hoisted(() => vi.fn(async (_: { runningMode: string }) => {}));
 vi.mock("@mediapipe/tasks-vision", () => ({
   FilesetResolver: { forVisionTasks: async (dir: string) => ({ wasmLoaderPath: `${dir}/vision_wasm_internal.js`, wasmBinaryPath: `${dir}/vision_wasm_internal.wasm` }) },
   PoseLandmarker: {
     createFromOptions: vi.fn(async () => ({
+      setOptions,
       detect: () => ({ landmarks: [] }),
       detectForVideo: () => ({ landmarks: [Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.9 }))] }),
     })),
@@ -80,6 +82,13 @@ beforeEach(() => {
 });
 
 describe("runPose", () => {
+  it("starts every clip without the last clip's track", async () => {
+    setOptions.mockClear();
+    const pose = await load();
+    for (let clip = 0; clip < 2; clip++) await pose.runPose(new FakeVideo() as unknown as HTMLVideoElement, OPTS, () => {});
+    expect(setOptions.mock.calls.map(([o]) => o.runningMode)).toEqual(["IMAGE", "VIDEO", "IMAGE", "VIDEO"]);
+  });
+
   it("runs every step in order and returns one result per frame", async () => {
     const { p, steps } = await run();
     const r = await p;

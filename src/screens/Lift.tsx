@@ -110,6 +110,7 @@ function HowTo({ ex, ready, checks }: { ex: ExerciseInfo; ready: boolean; checks
       <section className="stack">
         <h2 className="h2">What it can't see</h2>
         <p>{ex.cantSee}</p>
+        {ex.profile?.notChecked && <p>{ex.profile.notChecked}</p>}
       </section>
 
       {ex.source !== "expert" && (
