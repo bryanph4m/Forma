@@ -113,6 +113,8 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
       <p className="headline">{fault?.sentence ?? sum.headline}</p>
       {(fault ? fault.fix : sum.fix) && <p>{fault ? fault.fix : sum.fix}</p>}
 
+      {ex.profile?.notChecked && sum.checked > 0 && <p className="muted small">{ex.profile.notChecked}</p>}
+
       {(unchecked > 0 && sum.checked > 0) || (logged !== null && logged !== sum.total) || durationOff ? (
         <ul className="notes">
           {unchecked > 0 && sum.checked > 0 && <li>{unchecked} of {sum.total} reps couldn't be checked.</li>}
@@ -185,6 +187,7 @@ export function MoreInfo({ a, ex, units, ai }: { a: Analysis; ex: ExerciseInfo; 
         <section className="stack">
           <h2 className="h2">What this camera angle can't see</h2>
           <p>{ex.cantSee}</p>
+          {ex.profile?.notChecked && <p>{ex.profile.notChecked}</p>}
         </section>
         <section className="stack">
           <h2 className="h2">Tempo</h2>
@@ -243,7 +246,7 @@ export function RepDetail({ a, ex, clip, index }: { a: Analysis; ex: ExerciseInf
         <table className="table">
           <thead><tr><th>Measured</th><th>This rep</th><th>Allowed</th></tr></thead>
           <tbody>
-            {Object.entries(rep.values).filter(([id]) => !id.startsWith("at:")).map(([id, v]) => (
+            {Object.entries(rep.values).filter(([id]) => !id.startsWith("at:") && !metricDef(ex.profile, id)?.rule.experimental).map(([id, v]) => (
               <tr key={id}><td>{label(id)}</td><td>{v === null ? "not measured" : formatMetric(ex.profile, id, v)}</td><td>{limitOf(id)}</td></tr>
             ))}
           </tbody>
@@ -266,7 +269,7 @@ function factsOf(a: Analysis, ex: ExerciseInfo) {
   const generic = (r: Analysis["reps"][number]) => ({ reference: ex.reference, values: r.values });
   const label = (id: string) => metricDef(ex.profile, id)?.label ?? (id.startsWith("dev:") ? `${id.slice(4)} vs reference` : id);
   const reps = a.reps.map((r, i) => {
-    const values = Object.entries(r.values).filter(([id, v]) => v !== null && !id.startsWith("at:")).map(([id, v]) => `${label(id)} ${formatMetric(ex.profile, id, v!)}`).join("; ");
+    const values = Object.entries(r.values).filter(([id, v]) => v !== null && !id.startsWith("at:") && !metricDef(ex.profile, id)?.rule.experimental).map(([id, v]) => `${label(id)} ${formatMetric(ex.profile, id, v!)}`).join("; ");
     const faults = r.findings.map((f) => `${faultText(ex.profile, f, generic(r))} (${formatMetric(ex.profile, f.metric, f.value)}, ${f.reason === "limit" ? "limit" : "allowed up to"} ${formatMetric(ex.profile, f.metric, f.bound)})`).join("; ");
     return `Rep ${i + 1}: ${r.status === "cant_assess" ? "can't assess" : r.status}, tracking confidence ${Math.round(r.confidence * 100)}%, concentric ${r.concentricS.toFixed(2)} s. ${values}${faults ? `. Faults: ${faults}` : ""}`;
   });
@@ -277,6 +280,7 @@ function factsOf(a: Analysis, ex: ExerciseInfo) {
     `Forma's plain summary: ${sum.headline}${sum.fix ? ` Fix: ${sum.fix}` : ""}`,
     ...reps,
     `What this camera view can't see: ${ex.cantSee}`,
+    ...(ex.profile?.notChecked ? [`Limits of these checks (don't judge what they leave out): ${ex.profile.notChecked}`] : []),
   ].join("\n").slice(0, 6000);
 }
 

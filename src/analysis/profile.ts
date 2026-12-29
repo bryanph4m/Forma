@@ -48,6 +48,8 @@ export type MetricDef = {
   /** Per frame, absolute value (distance either way). */
   abs?: boolean;
   rule: Omit<Rule, "metric">;
+  /** A start or end metric judged only by drift: which value to look for just outside the rep's edge (see atFrame). Limits imply it. */
+  best?: "max" | "min";
   cue?: Cue;
   /** Faults that can point either way get a word for each direction. */
   faultHigh?: string;
@@ -82,6 +84,8 @@ export type Profile = {
   metrics: MetricDef[];
   setup: string;
   cantSee: string;
+  /** Checks paused until real clips show they can be trusted, in a sentence for the user. */
+  notChecked?: string;
 };
 
 const mid = (p: Pt | null, q: Pt | null) => (p && q ? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } : null);
@@ -180,7 +184,7 @@ export const EDGE_LOOK_S = 0.6;
  */
 export function atFrame(t: Track, r: Rep, d: MetricDef): number {
   const edge = d.at === "start" ? r.start : d.at === "end" ? r.end : r.turn;
-  const sign = d.rule.min !== undefined ? 1 : d.rule.max !== undefined ? -1 : 0;
+  const sign = d.best ? (d.best === "max" ? 1 : -1) : d.rule.min !== undefined ? 1 : d.rule.max !== undefined ? -1 : 0;
   if (d.at === "turn" || !sign) return edge;
   const n = Math.round(EDGE_LOOK_S * t.fps);
   const [from, to] = d.at === "start" ? [Math.max(0, r.start - n), r.start] : [r.end, Math.min(t.pts.hip.length - 1, r.end + n)];

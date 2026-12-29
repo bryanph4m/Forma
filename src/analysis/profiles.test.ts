@@ -53,10 +53,15 @@ test("clean deep squats pass every metric", () => {
   expect(result.breakdownRep).toBeNull();
 });
 
-test("stopping high from rep 3 breaks down at rep 3", () => {
-  const { result } = run({ fromRep: 2, shallow: true });
-  expect(result.breakdownRep).toBe(2);
-  expect(result.reps[2].findings.map((f) => f.metric)).toContain("depth");
+test("stopping high from rep 3 is measured but not judged while depth is paused", () => {
+  const { inputs, result } = run({ fromRep: 2, shallow: true });
+  expect(inputs[1].values.depth!).toBeLessThan(0);
+  expect(inputs[2].values.depth!).toBeGreaterThan(0);
+  expect(result.breakdownRep).toBeNull();
+  // The rule itself still works, for when real clips bring it back.
+  const judged = assess(inputs, rulesOf(SQUAT), { includeExperimental: true });
+  expect(judged.breakdownRep).toBe(2);
+  expect(judged.reps[2].findings.map((f) => f.metric)).toContain("depth");
 });
 
 test("hips rising first from rep 3 breaks down at rep 3", () => {

@@ -15,11 +15,13 @@ export const SQUAT: Profile = {
   needs: ["shoulder", "wrist", "hip", "knee", "ankle", "heel", "toe"],
   setup: "Film from the side, camera at hip height, 3 to 4 m away. Keep your whole body in frame, both feet included.",
   cantSee: "This side view can't see knee cave, hip shift or lower-back rounding.",
+  notChecked: "Depth isn't checked yet: a plate in front of your shoulders can make Forma misread it.",
   metrics: [
     {
       id: "depth", label: "Depth (thigh vs horizontal)", unit: "°",
       measure: { kind: "elevation", from: "knee", to: "hip" }, at: "turn",
-      rule: { max: 0 },
+      // Paused Dec 29: a plate over the shoulders makes MediaPipe read depth 17-20° shallow on the guide videos.
+      rule: { max: 0, experimental: true },
       cue: {
         fault: "Stopped above parallel",
         cue: "Sit down between your heels until your hip crease drops below your knees.",
@@ -93,6 +95,7 @@ export const BENCH: Profile = {
   needs: ["shoulder", "elbow", "wrist", "hip"],
   setup: "Film from the side, camera at bench height, level with your shoulder.",
   cantSee: "This side view can't see elbow flare, an uneven press or shoulder-blade position.",
+  notChecked: "Bar path and lockout are only compared with your first rep, so a fault on every rep won't show.",
   metrics: [
     {
       id: "touchPoint", label: "Touch point (wrist vs shoulder)", unit: "upper arms",
@@ -108,8 +111,8 @@ export const BENCH: Profile = {
     },
     {
       id: "barPath", label: "Lockout ahead of shoulder", unit: "upper arms",
-      measure: { kind: "offsetX", a: "wrist", b: "shoulder", scale: "upperArm" }, at: "end", abs: true,
-      rule: { max: 0.15, drift: 0.1 },
+      measure: { kind: "offsetX", a: "wrist", b: "shoulder", scale: "upperArm" }, at: "end", abs: true, best: "min",
+      rule: { drift: 0.1 }, // plan: ≤ 0.15, paused Dec 29: MediaPipe puts a lying lifter's shoulder 3-6 cm toward the head, more than the limit
       cue: {
         fault: "Bar finished away from over the shoulder",
         cue: "Press back toward your face so the bar finishes over your shoulders.",
@@ -121,8 +124,8 @@ export const BENCH: Profile = {
     },
     {
       id: "lockout", label: "Elbow angle at the top", unit: "°",
-      measure: { kind: "angle", a: "shoulder", b: "elbow", c: "wrist" }, at: "end",
-      rule: { min: 165, drift: -10 },
+      measure: { kind: "angle", a: "shoulder", b: "elbow", c: "wrist" }, at: "end", best: "max",
+      rule: { drift: -10 }, // plan: ≥ 165°, paused Dec 29: a straight arm (178°) reads 162-168° on the guide video
       cue: {
         fault: "Soft lockout",
         cue: "Finish every rep with your elbows fully straight before the next one.",

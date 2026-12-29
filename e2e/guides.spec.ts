@@ -8,8 +8,8 @@ import { readdirSync, readFileSync } from "node:fs";
 // Known gaps between the mannequin's true joints and what MediaPipe reads (Dec 23). They're measurement limits that real
 // side-view clips share, not form faults, so these runs are expected to fail until the rules or the camera advice change.
 const KNOWN: Record<string, string> = {
-  "squat-barbell": "the near plate hides the near hand (camera check: wrists not visible), and MediaPipe reads depth about 15° shallower than the true thigh angle",
-  "bench-press-barbell": "the near plate hides the wrists at lockout, so MediaPipe's guess reads lockout 164° and bar path 0.32 (true: 178°, 0.01)",
+  "squat-barbell": "the near plate covers the upper body, so MediaPipe loses the lifter in some frames and the wrists in others, and no rep can be assessed (depth, read 17-20° shallow, isn't judged)",
+  "bench-press-barbell": "MediaPipe finds the lifter in only 85% of frames; every rep passes, but only because the lockout and bar path limits are paused (read 165° and 0.35, true 178° and 0.02)",
 };
 
 // About 20 s of MediaPipe per guide: by default the three pilot guides; GUIDES_MEDIAPIPE=all checks every one.

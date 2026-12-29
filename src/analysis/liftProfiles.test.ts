@@ -29,7 +29,7 @@ function run(p: Profile, synth: ReturnType<typeof set>) {
 // ---------- Bench: lying with the feet to the right; s = 1 is the bar on the chest ----------
 
 const BENCH_FIXED = { hip: { x: 0.8, y: 0.4 }, knee: { x: 1.0, y: 0.3 }, ankle: { x: 1.05, y: 0.1 }, heel: { x: 1.0, y: 0.08 }, toe: { x: 1.12, y: 0.08 } };
-const bench = (fault: "soft" | "hips" | null = null) =>
+const bench = (fault: "soft" | "hips" | null = null, faultFrom = 2) =>
   set((s, on, up) => {
     const top = { elbow: { x: 0.5, y: 0.52 }, wrist: { x: 0.5, y: 0.64 } };
     const soft = on && fault === "soft" ? { elbow: { x: 0.45, y: 0.52 }, wrist: { x: 0.5, y: 0.6 } } : top; // bent at the top
@@ -42,7 +42,7 @@ const bench = (fault: "soft" | "hips" | null = null) =>
       elbow: lerp(soft.elbow, bottom.elbow, s),
       wrist: lerp(soft.wrist, bottom.wrist, s),
     };
-  }, 2);
+  }, faultFrom);
 
 test("bench: a clean set passes every metric", () => {
   const { reps, result } = run(BENCH, bench());
@@ -54,6 +54,12 @@ test("bench: soft lockout from rep 3 breaks down at rep 3", () => {
   const { result } = run(BENCH, bench("soft"));
   expect(result.breakdownRep).toBe(2);
   expect(result.reps[2].findings.map((f) => f.metric)).toContain("lockout");
+});
+
+test("bench: a soft lockout on every rep isn't flagged while the fixed limit is paused", () => {
+  const { inputs, result } = run(BENCH, bench("soft", 0));
+  expect(inputs[1].values.lockout!).toBeLessThan(165);
+  expect(result.breakdownRep).toBeNull();
 });
 
 test("bench: hips off the bench from rep 3 breaks down at rep 3", () => {

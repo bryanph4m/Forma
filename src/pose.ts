@@ -115,6 +115,16 @@ async function landmarker(model: Model, delegate: Delegate, onBytes: (n: number)
   });
 }
 
+/**
+ * The landmarker is kept between clips, and in VIDEO mode it starts looking where the last clip's lifter was, so a
+ * clip's result depended on the one before it. Changing the running mode rebuilds MediaPipe's graph, without the old track.
+ */
+async function resetTracking(pose: PoseLandmarker) {
+  const reset = pose.setOptions({ runningMode: "IMAGE" }).then(() => pose.setOptions({ runningMode: "VIDEO" }));
+  await within(reset, LIMITS.initMs, () => new Error(`tracking didn't reset in ${LIMITS.initMs} ms`))
+    .catch((e) => { throw new PoseError("model", "Forma couldn't start its pose model on this phone. Close other apps, then try again.", false, String(e)); });
+}
+
 const tapNeeded = (step: Step) => (detail?: string) => new PoseError(step, "Your iPhone needs a tap to open this video.", true, detail);
 
 /**
@@ -197,6 +207,7 @@ export async function runPose(
   const onBytes = (n: number) => on({ step: "model", done: (loaded += n), total });
   on({ step: "model", done: 0, total });
   const pose = await landmarker(opts.model, opts.delegate, onBytes);
+  await resetTracking(pose);
   // Camera check: count lifter-sized people on a few frames of the first 2 s (the main pass tracks only one).
   const multi = await landmarker(opts.model, opts.delegate, onBytes, "IMAGE", 2);
 
