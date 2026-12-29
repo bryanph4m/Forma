@@ -19,6 +19,8 @@ design/hevy/
 !e2e/*.mp4
 test-results/
 playwright-report/
+# The in-app sample is ours (cut from a guide render, see src/screens/Sample.tsx)
+!public/samples/*.mp4
 # Guide renders are ours (guides/blender/guides.py); their frames are scratch
 !guides/video/*.mp4
 guides/out/

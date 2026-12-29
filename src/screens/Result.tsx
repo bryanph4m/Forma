@@ -75,13 +75,17 @@ export type ViewProps = {
   clip: Clip | null | undefined;
   again: Recomputed | null;
   pinned: (fault: Fault) => boolean;
-  sheet: (fault: Fault) => ReactNode;
+  /** Left out for the sample: there is no Hevy account to write to. */
+  sheet?: (fault: Fault) => ReactNode;
   /** The dev gallery's stand-in for a video: landmarks only, drawn on black. */
   landmarks?: PoseRun;
-  moreHref?: string;
+  /** null: no More info page (the sample). */
+  moreHref?: string | null;
+  back?: string;
+  children?: ReactNode;
 };
 
-export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, landmarks, moreHref = `#/result/${a._id}/more` }: ViewProps) {
+export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, landmarks, moreHref = `#/result/${a._id}/more`, back = `lift/${a.lift}`, children }: ViewProps) {
   const [index, setIndex] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
   const fault = sum.faults[index] ?? sum.faults[0];
@@ -100,7 +104,7 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
 
   return (
     <>
-    <Header title={ex.title} back={`lift/${a.lift}`}
+    <Header title={ex.title} back={back}
       end={!validated(ex) && <button className="link-btn" aria-expanded={beta} onClick={() => setBeta(!beta)}><span className="pill">Beta</span></button>} />
     <main className="screen result">
       {beta && <p className="muted small">{betaText(ex)}</p>}
@@ -121,14 +125,15 @@ export function ResultView({ a, ex, judge, sum, clip, again, pinned, sheet, land
         </ul>
       ) : null}
 
-      <div className="actions">
-        {fault && (
+      {((fault && sheet) || moreHref) && <div className="actions">
+        {fault && sheet && (
           <button onClick={() => dialog.current?.showModal()}>{pinned(fault) ? "Cue added to Hevy ✓" : "Add cue to Hevy"}</button>
         )}
-        <a className="button secondary" href={moreHref}>More info</a>
-      </div>
+        {moreHref && <a className="button secondary" href={moreHref}>More info</a>}
+      </div>}
+      {children}
 
-      {fault && (
+      {fault && sheet && (
         <dialog ref={dialog} className="sheet" onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
           <div className="sheet-body">
             {sheet(fault)}
