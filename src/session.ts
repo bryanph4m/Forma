@@ -5,9 +5,9 @@ import { api } from "../convex/_generated/api";
 const KEY = "forma.session";
 const listeners = new Set<() => void>();
 
-/** Dev only (?mock): a made-up session for the mock data, never the real one. */
+/** Dev only (?mock): a made-up session for the mock data, never the real one; ?mock=signed-out has none. */
 const MOCK = import.meta.env.DEV && new URLSearchParams(location.search).has("mock");
-export const getToken = () => (MOCK ? "mock" : localStorage.getItem(KEY));
+export const getToken = () => (MOCK ? (new URLSearchParams(location.search).get("mock") === "signed-out" ? null : "mock") : localStorage.getItem(KEY));
 export function setToken(t: string | null) {
   if (t) localStorage.setItem(KEY, t);
   else localStorage.removeItem(KEY);

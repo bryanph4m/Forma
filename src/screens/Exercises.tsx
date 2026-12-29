@@ -56,6 +56,7 @@ export function Exercises({ pick }: { pick?: boolean }) {
               sub="Any exercise you log in Hevy" />
           </li>
         </ul>
+        {pick && <p className="muted small">No clip yet? <a href="#/sample">Try a sample</a></p>}
       </main>
     </>
   );

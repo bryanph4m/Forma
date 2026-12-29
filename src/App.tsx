@@ -13,6 +13,7 @@ import { LiftPage } from "./screens/Lift";
 import { Privacy } from "./screens/Privacy";
 import { RecordReference } from "./screens/Reference";
 import { Result } from "./screens/Result";
+import { Sample } from "./screens/Sample";
 import { Settings } from "./screens/Settings";
 import { message, setToken, useRoute, useSession } from "./session";
 import { Header, INDEPENDENT, RemovalToasts, TabBar, type TabId } from "./ui";
@@ -35,6 +36,7 @@ export function App() {
   if (import.meta.env.DEV && screen === "gallery") body = <Suspense fallback={null}><Gallery n={arg} view={rest[0]} /></Suspense>;
   else if (screen === "lab") { body = <PoseLab />; tab = null; }
   else if (screen === "privacy") { body = <Privacy />; tab = me ? "settings" : null; }
+  else if (screen === "sample") { body = <Sample />; tab = null; } // before sign-in: a visitor needs no Hevy account
   else if (me === undefined) { body = <><Header title="Forma" /><main className="screen"><p className="muted">Checking your Hevy connection…</p></main></>; tab = null; }
   else if (!me) { body = <Connect />; tab = null; }
   else if (screen === "settings") { body = <Settings />; tab = "settings"; }
@@ -103,6 +105,8 @@ function Connect() {
         </div>
         <button className="block" onClick={connect}>Connect Hevy</button>
         {error && <p className="error">{error}</p>}
+        <a className="button secondary block" href="#/sample">Try a sample</a>
+        <p className="muted small">No clip or Hevy account needed for the sample.</p>
         <p className="small">Your videos never leave your phone. <a href="#/privacy">What Forma stores</a></p>
         <InstallHint />
         <p className="fine">{INDEPENDENT}</p>
